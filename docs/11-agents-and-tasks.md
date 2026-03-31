@@ -147,3 +147,7 @@ Anthropic 在这里展示的不是“多开几个 worker”，而是把 agent �
 ## 这一章的工作结论
 
 多代理和任务系统是 Claude Code 的“工作流放大器”。它让工具系统从单次动作，扩展为可并行、可隔离、可管理的执行编排能力。
+
+## 延伸阅读
+
+- [20-coordinator-swarm-and-teammate-collaboration.md](./20-coordinator-swarm-and-teammate-collaboration.md)

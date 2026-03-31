@@ -23,8 +23,8 @@ flowchart TD
     A --> D[扩展与远程]
     A --> E[研究与理念]
     B --> F[00 / 01 / 02]
-    C --> G[03 / 04 / 05 / 06 / 07 / 08]
-    D --> H[09 / 10 / 11 / 12]
+    C --> G[03 / 04 / 05 / 06 / 07 / 08 / 16 / 17 / 18 / 19]
+    D --> H[09 / 10 / 11 / 12 / 20]
     E --> I[13 / 14 / 15]
 ```
 
@@ -49,8 +49,23 @@ flowchart TD
 1. [02-repo-map-and-reading-order.md](./02-repo-map-and-reading-order.md)
 2. [03-startup-and-main-loop.md](./03-startup-and-main-loop.md)
 3. [07-query-engine-and-context.md](./07-query-engine-and-context.md)
-4. [13-source-research-playbook.md](./13-source-research-playbook.md)
-5. [15-agent-philosophy-and-anthropic-design.md](./15-agent-philosophy-and-anthropic-design.md)
+4. [17-system-prompt-and-model-resolution.md](./17-system-prompt-and-model-resolution.md)
+5. [19-context-compression-and-history-management.md](./19-context-compression-and-history-management.md)
+6. [13-source-research-playbook.md](./13-source-research-playbook.md)
+7. [15-agent-philosophy-and-anthropic-design.md](./15-agent-philosophy-and-anthropic-design.md)
+
+如果你更关心运行时核心机制，优先读：
+
+1. [16-session-persistence-and-recovery.md](./16-session-persistence-and-recovery.md)
+2. [17-system-prompt-and-model-resolution.md](./17-system-prompt-and-model-resolution.md)
+3. [18-settings-policy-and-managed-config.md](./18-settings-policy-and-managed-config.md)
+4. [19-context-compression-and-history-management.md](./19-context-compression-and-history-management.md)
+
+如果你想研究多代理协作机制，优先读：
+
+1. [11-agents-and-tasks.md](./11-agents-and-tasks.md)
+2. [20-coordinator-swarm-and-teammate-collaboration.md](./20-coordinator-swarm-and-teammate-collaboration.md)
+3. [15-agent-philosophy-and-anthropic-design.md](./15-agent-philosophy-and-anthropic-design.md)
 
 ## 文档目录
 
@@ -72,6 +87,11 @@ flowchart TD
 | [13-source-research-playbook.md](./13-source-research-playbook.md) | 面向研究者的静态分析与定位手册 |
 | [14-glossary.md](./14-glossary.md) | 术语表 |
 | [15-agent-philosophy-and-anthropic-design.md](./15-agent-philosophy-and-anthropic-design.md) | Anthropic Agent 设计理念研究 |
+| [16-session-persistence-and-recovery.md](./16-session-persistence-and-recovery.md) | transcript、resume、worktree 与会话恢复 |
+| [17-system-prompt-and-model-resolution.md](./17-system-prompt-and-model-resolution.md) | system prompt 分层、agent prompt、模型决策 |
+| [18-settings-policy-and-managed-config.md](./18-settings-policy-and-managed-config.md) | settings 来源、policy、remote managed settings |
+| [19-context-compression-and-history-management.md](./19-context-compression-and-history-management.md) | auto compact、microcompact、session memory |
+| [20-coordinator-swarm-and-teammate-collaboration.md](./20-coordinator-swarm-and-teammate-collaboration.md) | coordinator、team、teammate、leader approval |
 
 ## 写作约定
 

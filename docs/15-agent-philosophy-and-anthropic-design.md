@@ -193,3 +193,9 @@ Anthropic 在这里似乎把 agent 设计理解成“工作法编排”问题，
 - 上下文资源治理
 
 而不只是“把更多工具塞给模型”。
+
+## 延伸阅读
+
+- [17-system-prompt-and-model-resolution.md](./17-system-prompt-and-model-resolution.md)
+- [19-context-compression-and-history-management.md](./19-context-compression-and-history-management.md)
+- [20-coordinator-swarm-and-teammate-collaboration.md](./20-coordinator-swarm-and-teammate-collaboration.md)

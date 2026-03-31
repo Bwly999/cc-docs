@@ -152,3 +152,8 @@ QueryEngine 会持有工具列表、权限上下文、文件缓存和 AppState �
 ## 这一章的工作结论
 
 如果说 `main.tsx` 是应用装配器，那么 QueryEngine 就是会话执行器。它把上下文、工具、状态、usage 和消息流真正串成了一个可持续运行的交互循环。
+
+## 延伸阅读
+
+- [17-system-prompt-and-model-resolution.md](./17-system-prompt-and-model-resolution.md)
+- [19-context-compression-and-history-management.md](./19-context-compression-and-history-management.md)

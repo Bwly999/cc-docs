@@ -142,3 +142,8 @@ flowchart TD
 ## 这一章的工作结论
 
 权限层是 Claude Code 的真实安全边界。命令、工具、子代理、plan mode、工作目录扩展，最终都要回到这里接受模式和规则约束。
+
+## 延伸阅读
+
+- [18-settings-policy-and-managed-config.md](./18-settings-policy-and-managed-config.md)
+- [20-coordinator-swarm-and-teammate-collaboration.md](./20-coordinator-swarm-and-teammate-collaboration.md)

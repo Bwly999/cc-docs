@@ -72,6 +72,21 @@ flowchart LR
 - [权限与安全控制](./docs/08-permissions-and-safety.md)
 - [子代理与任务系统](./docs/11-agents-and-tasks.md)
 - [QueryEngine 与上下文](./docs/07-query-engine-and-context.md)
+- [系统提示词与模型决策](./docs/17-system-prompt-and-model-resolution.md)
+- [上下文压缩与历史治理](./docs/19-context-compression-and-history-management.md)
+
+### 我想研究运行时核心机制
+
+- [会话持久化与恢复机制](./docs/16-session-persistence-and-recovery.md)
+- [系统提示词与模型决策](./docs/17-system-prompt-and-model-resolution.md)
+- [Settings、Policy 与托管配置](./docs/18-settings-policy-and-managed-config.md)
+- [上下文压缩与历史治理](./docs/19-context-compression-and-history-management.md)
+
+### 我想研究多代理协作机制
+
+- [子代理与任务系统](./docs/11-agents-and-tasks.md)
+- [Coordinator、Swarm 与 Teammate 协作](./docs/20-coordinator-swarm-and-teammate-collaboration.md)
+- [Agent 设计理念研究](./docs/15-agent-philosophy-and-anthropic-design.md)
 
 ### 我想知道 CLI 实际能做什么
 
@@ -93,6 +108,11 @@ flowchart LR
 | 技能、插件、MCP、LSP 如何汇合 | [09-extensions-plugins-skills-mcp-lsp.md](./docs/09-extensions-plugins-skills-mcp-lsp.md) | [`src/skills/loadSkillsDir.ts`](./src/skills/loadSkillsDir.ts), [`src/services/mcp/client.ts`](./src/services/mcp/client.ts), [`src/services/lsp/manager.ts`](./src/services/lsp/manager.ts) |
 | Bridge / Remote 是什么 | [10-bridge-remote-and-ide.md](./docs/10-bridge-remote-and-ide.md) | [`src/bridge/bridgeMain.ts`](./src/bridge/bridgeMain.ts), [`src/remote/RemoteSessionManager.ts`](./src/remote/RemoteSessionManager.ts) |
 | Subagent 和 Task 怎么工作 | [11-agents-and-tasks.md](./docs/11-agents-and-tasks.md) | [`src/tools/AgentTool/AgentTool.tsx`](./src/tools/AgentTool/AgentTool.tsx), [`src/tasks/`](./src/tasks) |
+| session 是怎么恢复的 | [16-session-persistence-and-recovery.md](./docs/16-session-persistence-and-recovery.md) | [`src/utils/sessionStorage.ts`](./src/utils/sessionStorage.ts), [`src/utils/sessionRestore.ts`](./src/utils/sessionRestore.ts), [`src/utils/conversationRecovery.ts`](./src/utils/conversationRecovery.ts) |
+| 最终 prompt / model 是怎么决定的 | [17-system-prompt-and-model-resolution.md](./docs/17-system-prompt-and-model-resolution.md) | [`src/utils/systemPrompt.ts`](./src/utils/systemPrompt.ts), [`src/constants/prompts.ts`](./src/constants/prompts.ts), [`src/utils/model/model.ts`](./src/utils/model/model.ts) |
+| settings 和 policy 怎么叠加 | [18-settings-policy-and-managed-config.md](./docs/18-settings-policy-and-managed-config.md) | [`src/utils/settings/settings.ts`](./src/utils/settings/settings.ts), [`src/services/remoteManagedSettings/index.ts`](./src/services/remoteManagedSettings/index.ts) |
+| 长会话上下文怎么压缩 | [19-context-compression-and-history-management.md](./docs/19-context-compression-and-history-management.md) | [`src/services/compact/autoCompact.ts`](./src/services/compact/autoCompact.ts), [`src/services/compact/compact.ts`](./src/services/compact/compact.ts), [`src/services/compact/microCompact.ts`](./src/services/compact/microCompact.ts) |
+| coordinator / swarm 如何协作 | [20-coordinator-swarm-and-teammate-collaboration.md](./docs/20-coordinator-swarm-and-teammate-collaboration.md) | [`src/coordinator/coordinatorMode.ts`](./src/coordinator/coordinatorMode.ts), [`src/utils/swarm/`](./src/utils/swarm), [`src/tasks/InProcessTeammateTask/`](./src/tasks/InProcessTeammateTask) |
 | 如何从源码中提炼 Anthropic 的设计理念 | [15-agent-philosophy-and-anthropic-design.md](./docs/15-agent-philosophy-and-anthropic-design.md) | [`src/constants/prompts.ts`](./src/constants/prompts.ts), [`src/utils/systemPrompt.ts`](./src/utils/systemPrompt.ts), [`src/tools/AgentTool/built-in/`](./src/tools/AgentTool/built-in) |
 
 ## 推荐阅读路径
@@ -117,6 +137,8 @@ flowchart LR
 2. [UI、状态与 REPL](./docs/06-ui-state-and-repl.md)
 3. [QueryEngine 与上下文](./docs/07-query-engine-and-context.md)
 4. [权限与安全控制](./docs/08-permissions-and-safety.md)
+5. [系统提示词与模型决策](./docs/17-system-prompt-and-model-resolution.md)
+6. [上下文压缩与历史治理](./docs/19-context-compression-and-history-management.md)
 
 ### 路线 D：从 Agent 设计理念切入
 
@@ -124,6 +146,19 @@ flowchart LR
 2. [子代理与任务系统](./docs/11-agents-and-tasks.md)
 3. [权限与安全控制](./docs/08-permissions-and-safety.md)
 4. [QueryEngine 与上下文](./docs/07-query-engine-and-context.md)
+
+### 路线 E：运行时核心机制
+
+1. [会话持久化与恢复机制](./docs/16-session-persistence-and-recovery.md)
+2. [系统提示词与模型决策](./docs/17-system-prompt-and-model-resolution.md)
+3. [Settings、Policy 与托管配置](./docs/18-settings-policy-and-managed-config.md)
+4. [上下文压缩与历史治理](./docs/19-context-compression-and-history-management.md)
+
+### 路线 F：多代理协作机制
+
+1. [子代理与任务系统](./docs/11-agents-and-tasks.md)
+2. [Coordinator、Swarm 与 Teammate 协作](./docs/20-coordinator-swarm-and-teammate-collaboration.md)
+3. [Agent 设计理念研究](./docs/15-agent-philosophy-and-anthropic-design.md)
 
 ## 文档总目录
 
@@ -141,6 +176,10 @@ flowchart LR
 - [06. UI、状态与 REPL](./docs/06-ui-state-and-repl.md)
 - [07. QueryEngine 与上下文](./docs/07-query-engine-and-context.md)
 - [08. 权限与安全控制](./docs/08-permissions-and-safety.md)
+- [16. 会话持久化与恢复机制](./docs/16-session-persistence-and-recovery.md)
+- [17. 系统提示词与模型决策](./docs/17-system-prompt-and-model-resolution.md)
+- [18. Settings、Policy 与托管配置](./docs/18-settings-policy-and-managed-config.md)
+- [19. 上下文压缩与历史治理](./docs/19-context-compression-and-history-management.md)
 
 ### 扩展与远程能力
 
@@ -148,6 +187,7 @@ flowchart LR
 - [10. Bridge、Remote 与 IDE 集成](./docs/10-bridge-remote-and-ide.md)
 - [11. 子代理与任务系统](./docs/11-agents-and-tasks.md)
 - [12. CLI 操作手册](./docs/12-cli-operations.md)
+- [20. Coordinator、Swarm 与 Teammate 协作](./docs/20-coordinator-swarm-and-teammate-collaboration.md)
 
 ### 研究与理念
 

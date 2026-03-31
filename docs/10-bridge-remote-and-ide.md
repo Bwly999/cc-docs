@@ -116,3 +116,7 @@ flowchart LR
 ## 这一章的工作结论
 
 远程与桥接能力是 Claude Code 很重要的一条产品线。它让 CLI 不再只是本地终端程序，而是可以被外部会话系统、IDE 和远端 worker 纳入统一工作流。
+
+## 延伸阅读
+
+- [16-session-persistence-and-recovery.md](./16-session-persistence-and-recovery.md)
