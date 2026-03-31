@@ -1,5 +1,11 @@
 # 01. 项目总览
 
+> 所属层级：第一层「先理解 Claude Code 是什么」
+>
+> 建议前读：[00. 快照与边界](./00-snapshot-and-scope.md)
+>
+> 建议后读：[02. 目录导览与阅读顺序](./02-repo-map-and-reading-order.md) 或 [03. 启动与主循环](./03-startup-and-main-loop.md)
+
 ## 这篇讲什么
 
 这一章给你一张大图：Claude Code 这套源码快照里，主要能力有哪些，分层如何组织，信息在系统里大致怎么流动。

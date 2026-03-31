@@ -27,14 +27,14 @@ Claude Code 的会话恢复不是只把历史消息重新读一遍。当前快�
 
 ```mermaid
 flowchart TD
-    A[sessionId / transcript path] --> B[读取 JSONL transcript]
-    B --> C[deserializeMessages / 清洗中断与孤儿消息]
-    C --> D[restoreSessionStateFromLog]
-    D --> E[文件历史 / attribution / context collapse / todos]
-    B --> F[restoreSessionMetadata]
-    F --> G[session mode / agent / model override]
-    G --> H[restoreWorktreeSession]
-    E --> I[恢复后的 AppState / QueryEngine 初始消息]
+    A["sessionId / transcript path"] --> B["读取 JSONL transcript"]
+    B --> C["deserializeMessages / 清洗中断与孤儿消息"]
+    C --> D["restoreSessionStateFromLog"]
+    D --> E["文件历史 / attribution / context collapse / todos"]
+    B --> F["restoreSessionMetadata"]
+    F --> G["session mode / agent / model override"]
+    G --> H["restoreWorktreeSession"]
+    E --> I["恢复后的 AppState / QueryEngine 初始消息"]
     H --> I
 ```
 

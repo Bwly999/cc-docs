@@ -1,5 +1,11 @@
 # 15. Agent 设计理念研究：从 Claude Code 看 Anthropic 的方法论
 
+> 所属层级：第四层「Anthropic 在做什么」
+>
+> 建议前读：[07. QueryEngine 与上下文](./07-query-engine-and-context.md)
+>
+> 建议后读：[17. 系统提示词与模型决策](./17-system-prompt-and-model-resolution.md)、[19. 上下文压缩与历史治理](./19-context-compression-and-history-management.md)、[20. Coordinator、Swarm 与 Teammate 协作](./20-coordinator-swarm-and-teammate-collaboration.md)
+
 ## 这篇讲什么
 
 这一章不是产品使用说明，而是基于当前源码快照做的一次研究型归纳：Anthropic 在 Claude Code 里，似乎把什么样的 agent 当作“好的 agent”，又是如何把这种理念落实到 prompt、权限、验证、隔离和协作机制中的。
@@ -13,6 +19,16 @@
 - `文档判断`：说明这对理解 Anthropic 的 agent 方法论意味着什么。
 
 其中 `设计解释` 和 `文档判断` 都带有解释性，不应被当作 Anthropic 官方声明。
+
+## 这篇与其他研究热点的关系
+
+这一章负责回答“Anthropic 整体上似乎怎样定义好 agent”。如果你还想继续追具体热点，建议这样接着读：
+
+- 想研究 prompt 编排，看 [17-system-prompt-and-model-resolution.md](./17-system-prompt-and-model-resolution.md)
+- 想研究工具调用为什么是受控工作流，看 [05-tool-system.md](./05-tool-system.md)
+- 想研究上下文治理和压缩，看 [19-context-compression-and-history-management.md](./19-context-compression-and-history-management.md)
+- 想研究记忆系统，看 [21-memory-and-claude-md.md](./21-memory-and-claude-md.md)
+- 想研究多 agent 协作，看 [20-coordinator-swarm-and-teammate-collaboration.md](./20-coordinator-swarm-and-teammate-collaboration.md)
 
 ## 证据池
 
@@ -35,10 +51,10 @@
 
 ```mermaid
 flowchart LR
-    A[Explore\n只读探索] --> B[Plan\n只读规划]
-    B --> C[Implement\n受权限约束地执行]
-    C --> D[Verify\n独立对抗验证]
-    D --> E[Report\n简洁汇报]
+    A["Explore\n只读探索"] --> B["Plan\n只读规划"]
+    B --> C["Implement\n受权限约束地执行"]
+    C --> D["Verify\n独立对抗验证"]
+    D --> E["Report\n简洁汇报"]
     D -.失败.-> C
 ```
 
@@ -46,12 +62,12 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    A[角色分工] --> A1[general-purpose / Explore / Plan / verification]
-    B[权限阶段] --> B1[PermissionMode / EnterPlanMode / ExitPlanMode]
-    C[独立验证] --> C1[verification agent / verdict contract]
-    D[上下文治理] --> D1[fork / omitClaudeMd / QueryEngine state]
-    E[安全内生化] --> E1[permissionSetup / dangerous rules / read-only agents]
-    F[团队协作语义] --> F1[name / team_name / leader approval / tasks]
+    A["角色分工"] --> A1["general-purpose / Explore / Plan / verification"]
+    B["权限阶段"] --> B1["PermissionMode / EnterPlanMode / ExitPlanMode"]
+    C["独立验证"] --> C1["verification agent / verdict contract"]
+    D["上下文治理"] --> D1["fork / omitClaudeMd / QueryEngine state"]
+    E["安全内生化"] --> E1["permissionSetup / dangerous rules / read-only agents"]
+    F["团队协作语义"] --> F1["name / team_name / leader approval / tasks"]
 ```
 
 ## 理念一：Agent 不是“万能体”，而是被分工的专业角色
@@ -196,6 +212,8 @@ Anthropic 在这里似乎把 agent 设计理解成“工作法编排”问题，
 
 ## 延伸阅读
 
+- [05-tool-system.md](./05-tool-system.md)
 - [17-system-prompt-and-model-resolution.md](./17-system-prompt-and-model-resolution.md)
 - [19-context-compression-and-history-management.md](./19-context-compression-and-history-management.md)
+- [21-memory-and-claude-md.md](./21-memory-and-claude-md.md)
 - [20-coordinator-swarm-and-teammate-collaboration.md](./20-coordinator-swarm-and-teammate-collaboration.md)

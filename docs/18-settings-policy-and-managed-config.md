@@ -29,17 +29,17 @@ Claude Code 的设置系统不是单文件配置，而是多来源合并系统�
 
 ```mermaid
 flowchart TD
-    A[plugin settings base] --> B[userSettings]
-    B --> C[projectSettings]
-    C --> D[localSettings]
-    D --> E[flagSettings]
-    E --> F[policySettings]
-    F --> G[effective settings]
-    F --> H{policy 来源}
-    H --> H1[remote managed]
-    H --> H2[MDM: HKLM / plist]
-    H --> H3[managed-settings.json + drop-ins]
-    H --> H4[HKCU]
+    A["plugin settings base"] --> B["userSettings"]
+    B --> C["projectSettings"]
+    C --> D["localSettings"]
+    D --> E["flagSettings"]
+    E --> F["policySettings"]
+    F --> G["effective settings"]
+    F --> H{"policy 来源"}
+    H --> H1["remote managed"]
+    H --> H2["MDM: HKLM / plist"]
+    H --> H3["managed-settings.json + drop-ins"]
+    H --> H4["HKCU"]
 ```
 
 ## `SETTING_SOURCES` 的顺序不是装饰

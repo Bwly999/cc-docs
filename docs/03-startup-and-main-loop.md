@@ -1,5 +1,11 @@
 # 03. 启动与主循环
 
+> 所属层级：第二层「Claude Code 如何运行」
+>
+> 建议前读：[01. 项目总览](./01-project-overview.md)
+>
+> 建议后读：[05. 工具系统](./05-tool-system.md) 或 [07. QueryEngine 与上下文](./07-query-engine-and-context.md)
+
 ## 这篇讲什么
 
 这一章解释 Claude Code 在当前快照中是怎么启动的：从 `main.tsx` 进入后，程序先做哪些准备，再如何把命令、工具、状态和 REPL 拼起来。

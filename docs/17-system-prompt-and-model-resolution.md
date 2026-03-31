@@ -1,8 +1,37 @@
 # 17. 系统提示词与模型决策
 
+> 所属层级：第四层「Anthropic 在做什么」
+>
+> 建议前读：[15. Agent 设计理念研究](./15-agent-philosophy-and-anthropic-design.md)
+>
+> 建议后读：[19. 上下文压缩与历史治理](./19-context-compression-and-history-management.md) 或 [21. 记忆系统](./21-memory-and-claude-md.md)
+
+## 研究问题
+
+Anthropic 为什么要把 Claude Code 的 prompt 做成分层装配，而不是只写一个固定的 system prompt？
+
+## 一句话结论
+
+Claude Code 的 prompt 体系本质上不是人格设定，而是工作法编排系统；不同模式、角色和会话状态会决定模型“此刻应该以什么身份工作”。
+
 ## 这篇讲什么
 
 这一章解释 Claude Code 最终到底把什么 prompt 发给模型，以及 session 最终到底选中了哪个模型。
+
+## 如果你不看源码，只看这一章，应该记住什么
+
+- Anthropic 主要用 prompt 来编排工作法，而不是塑造口吻。
+- coordinator、agent、plan、proactive 等模式会直接改变 prompt 结构。
+- 模型选择也不是独立层，它和 prompt 模式、provider 与订阅策略一起决定最终行为。
+
+## Anthropic 的设计目标
+
+从当前实现看，Anthropic 似乎想同时做到两件事：
+
+- 保留一个稳定的 Claude Code 默认工作法。
+- 在不同身份和模式下，局部替换或追加专门指令，而不是完全重写整个系统。
+
+这会让 prompt 体系既有统一骨架，又能容纳 coordinator、agent、plan、proactive 这类特殊运行形态。
 
 ## 先给结论
 
@@ -27,12 +56,12 @@ Claude Code 的行为不是由一个固定 system prompt 决定，而是由一�
 
 ```mermaid
 flowchart TD
-    A[overrideSystemPrompt] --> Z[最终 system prompt]
-    B[coordinator prompt] --> Z
-    C[agent prompt] --> Z
-    D[customSystemPrompt] --> Z
-    E[defaultSystemPrompt] --> Z
-    F[appendSystemPrompt] --> Z
+    A["overrideSystemPrompt"] --> Z["最终 system prompt"]
+    B["coordinator prompt"] --> Z
+    C["agent prompt"] --> Z
+    D["customSystemPrompt"] --> Z
+    E["defaultSystemPrompt"] --> Z
+    F["appendSystemPrompt"] --> Z
     A -.完全替换.-> Z
     B -.替换默认 prompt.-> Z
     C -.普通模式替换 / proactive 追加.-> Z
@@ -44,13 +73,13 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A[/model 或 session override] --> Z[最终 main loop model]
-    B[--model 启动参数] --> Z
-    C[ANTHROPIC_MODEL] --> Z
-    D[settings.model] --> Z
-    E[默认模型策略] --> Z
-    Z --> F[parseUserSpecifiedModel]
-    F --> G[provider 映射 / alias 展开 / 1M 变体]
+    A["/model 或 session override"] --> Z["最终 main loop model"]
+    B["--model 启动参数"] --> Z
+    C["ANTHROPIC_MODEL"] --> Z
+    D["settings.model"] --> Z
+    E["默认模型策略"] --> Z
+    Z --> F["parseUserSpecifiedModel"]
+    F --> G["provider 映射 / alias 展开 / 1M 变体"]
 ```
 
 ## prompt 的优先级是显式写死的
@@ -148,3 +177,4 @@ Claude Code 的推理入口不是“一个固定模型 + 一个固定 prompt”�
 - [07-query-engine-and-context.md](./07-query-engine-and-context.md)
 - [15-agent-philosophy-and-anthropic-design.md](./15-agent-philosophy-and-anthropic-design.md)
 - [19-context-compression-and-history-management.md](./19-context-compression-and-history-management.md)
+- [21-memory-and-claude-md.md](./21-memory-and-claude-md.md)

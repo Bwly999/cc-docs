@@ -1,8 +1,38 @@
 # 19. 上下文压缩与历史治理
 
+> 所属层级：第四层「Anthropic 在做什么」
+>
+> 建议前读：[07. QueryEngine 与上下文](./07-query-engine-and-context.md) 或 [17. 系统提示词与模型决策](./17-system-prompt-and-model-resolution.md)
+>
+> 建议后读：[21. 记忆系统](./21-memory-and-claude-md.md)
+
+## 研究问题
+
+Anthropic 为什么把上下文治理做成一整套持续运行机制，而不是只在窗口满了以后做一次摘要？
+
+## 一句话结论
+
+Claude Code 的 compact 系统不是辅助功能，而是长期工程会话的生存机制；它的目标是让 agent 能持续工作，同时尽量不丢掉工程语义。
+
 ## 这篇讲什么
 
 这一章解释 Claude Code 长会话为什么不会无限膨胀：什么时候触发 auto compact，microcompact 清什么，session memory compact 和传统 compact 各自负责什么。
+
+## 如果你不看源码，只看这一章，应该记住什么
+
+- Anthropic 把上下文当成稀缺资源，而不是免费黑板。
+- compact 不是单一路径，而是多层机制协同。
+- 工具结果、历史消息、session memory 和附件会被区别对待。
+- 上下文治理的目标不是“压缩成短摘要”，而是“继续工作而不失真”。
+
+## Anthropic 的设计目标
+
+如果 agent 要长期做工程任务，它迟早会遇到两个问题：
+
+- token 会不够
+- 旧上下文虽然昂贵，但又不能随便丢
+
+Claude Code 的 compact 设计明显是在解决这个矛盾：既要持续省上下文，又不能破坏 tool 调用、plan 信息、skills、session memory 这些真正还在起作用的材料。
 
 ## 先给结论
 
@@ -26,16 +56,16 @@ Anthropic 明显把上下文压缩设计成持续运行时算法，而不是一�
 
 ```mermaid
 flowchart TD
-    A[新一轮 query 前] --> B[统计 token 使用]
-    B --> C{是否超 autoCompactThreshold}
-    C -- 否 --> D[仅做 microcompact / 保持原历史]
-    C -- 是 --> E{能否用 session memory compact}
-    E -- 能 --> F[生成 compact boundary + summary]
-    E -- 不能 --> G[compactConversation]
-    G --> H[必要时 prompt-too-long 重试 / 截断头部]
-    F --> I[postCompactCleanup]
+    A["新一轮 query 前"] --> B["统计 token 使用"]
+    B --> C{"是否超 autoCompactThreshold"}
+    C -- 否 --> D["仅做 microcompact / 保持原历史"]
+    C -- 是 --> E{"能否用 session memory compact"}
+    E -- 能 --> F["生成 compact boundary + summary"]
+    E -- 不能 --> G["compactConversation"]
+    G --> H["必要时 prompt-too-long 重试 / 截断头部"]
+    F --> I["postCompactCleanup"]
     H --> I
-    I --> J[重建 plan / skills / file attachments]
+    I --> J["重建 plan / skills / file attachments"]
 ```
 
 ## auto compact 如何判断触发
@@ -129,3 +159,4 @@ Claude Code 的长会话管理依赖一套多层压缩系统：microcompact 清�
 - [07-query-engine-and-context.md](./07-query-engine-and-context.md)
 - [15-agent-philosophy-and-anthropic-design.md](./15-agent-philosophy-and-anthropic-design.md)
 - [17-system-prompt-and-model-resolution.md](./17-system-prompt-and-model-resolution.md)
+- [21-memory-and-claude-md.md](./21-memory-and-claude-md.md)

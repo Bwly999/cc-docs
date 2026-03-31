@@ -1,8 +1,34 @@
 # 20. Coordinator、Swarm 与 Teammate 协作
 
+## 研究问题
+
+Anthropic 为什么要把多 agent 协作做成 coordinator、leader、teammate、team file 这一整套组织结构，而不是简单并发几个 worker？
+
+## 一句话结论
+
+Claude Code 的多 agent 设计重点不是并发，而是组织学：谁研究、谁综合、谁审批、谁汇报，都被明确建模了。
+
 ## 这篇讲什么
 
 这一章解释 Claude Code 在“普通 subagent”之外的另一条多代理路径：coordinator mode、team、in-process teammate、leader approval、mailbox 和权限同步。
+
+## 如果你不看源码，只看这一章，应该记住什么
+
+- coordinator 模式的核心是综合与委派，而不是“更强的单 agent”。
+- teammate 不只是后台任务，而是带身份、权限模式和可恢复状态的正式成员。
+- leader approval 说明 Anthropic 不把多 agent 设计成完全自治系统。
+
+## Anthropic 的设计目标
+
+从当前实现看，Anthropic 在多 agent 上追求的不是“同时多开几个模型”，而是把多代理工作做成类似工程团队：
+
+- 有 leader
+- 有 teammate
+- 有共享 team state
+- 有权限上收
+- 有 idle 与 mailbox 协调
+
+这会让系统更慢一些，但也更接近真实工程组织能接受的自动化方式。
 
 ## 先给结论
 
@@ -28,17 +54,17 @@
 
 ```mermaid
 flowchart TD
-    A[Coordinator] --> B[AgentTool / TeamCreate]
-    B --> C[spawn teammate]
-    C --> D{backend}
-    D -- in-process --> E[InProcessTeammateTask]
-    D -- pane/tmux/iTerm --> F[team file + backend runner]
-    E --> G[team mailbox / idle notification]
+    A["Coordinator"] --> B["AgentTool / TeamCreate"]
+    B --> C["spawn teammate"]
+    C --> D{"backend"}
+    D -- in-process --> E["InProcessTeammateTask"]
+    D -- pane-tmux-iTerm --> F["team file + backend runner"]
+    E --> G["team mailbox / idle notification"]
     F --> G
-    E --> H[permission request]
+    E --> H["permission request"]
     F --> H
-    H --> I[leader approval / permission bridge]
-    I --> J[response 回传 worker]
+    H --> I["leader approval / permission bridge"]
+    I --> J["response 回传 worker"]
 ```
 
 ## coordinator mode 不是普通 prompt 变体
@@ -131,3 +157,4 @@ Claude Code 在 swarm / coordinator 路径上，已经把多代理系统推进�
 - [11-agents-and-tasks.md](./11-agents-and-tasks.md)
 - [15-agent-philosophy-and-anthropic-design.md](./15-agent-philosophy-and-anthropic-design.md)
 - [18-settings-policy-and-managed-config.md](./18-settings-policy-and-managed-config.md)
+- [21-memory-and-claude-md.md](./21-memory-and-claude-md.md)
