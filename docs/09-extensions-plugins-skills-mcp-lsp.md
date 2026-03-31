@@ -169,3 +169,9 @@ flowchart LR
 ## 这一章的工作结论
 
 Claude Code 的扩展体系已经明显超出“命令插件”范畴，而是形成了 prompt、市场、协议、编辑器语义四条并行能力线。理解这一点，才能正确判断某个功能究竟属于核心内建能力，还是一个外接扩展面。
+
+## 延伸阅读
+
+- [22. CLI Structured IO、Control Protocol 与 Transports](./22-cli-structured-io-and-transports.md)
+- [25. Hooks 与 Runtime Extensibility](./25-hooks-and-runtime-extensibility.md)
+- [27. Output Styles 与 Response Shaping](./27-output-styles-and-response-shaping.md)

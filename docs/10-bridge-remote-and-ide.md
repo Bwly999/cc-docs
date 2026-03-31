@@ -120,3 +120,6 @@ flowchart LR
 ## 延伸阅读
 
 - [16-session-persistence-and-recovery.md](./16-session-persistence-and-recovery.md)
+- [22. CLI Structured IO、Control Protocol 与 Transports](./22-cli-structured-io-and-transports.md)
+- [28. Direct Connect、Server 与 Upstream Proxy](./28-direct-connect-server-and-upstream-proxy.md)
+- [30. Assistant、Voice 与 Runtime Modes](./30-assistant-voice-and-runtime-modes.md)

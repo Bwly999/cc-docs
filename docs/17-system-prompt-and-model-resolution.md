@@ -178,3 +178,5 @@ Claude Code 的推理入口不是“一个固定模型 + 一个固定 prompt”�
 - [15-agent-philosophy-and-anthropic-design.md](./15-agent-philosophy-and-anthropic-design.md)
 - [19-context-compression-and-history-management.md](./19-context-compression-and-history-management.md)
 - [21-memory-and-claude-md.md](./21-memory-and-claude-md.md)
+- [23. API Client、鉴权与 Provider 路由](./23-api-client-auth-and-provider-routing.md)
+- [27. Output Styles 与 Response Shaping](./27-output-styles-and-response-shaping.md)

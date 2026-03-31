@@ -202,3 +202,9 @@ flowchart TD
 ## 这一章的工作结论
 
 当前快照已经足以还原 Claude Code 的主要用户操作面，但“能看到命令”不等于“能在本仓库直接跑通命令”。阅读源码时，把这两者分开，能避免大量误判。
+
+## 延伸阅读
+
+- [26. Keybindings 与 Vim 输入状态机](./26-keybindings-and-vim-input-state-machine.md)
+- [27. Output Styles 与 Response Shaping](./27-output-styles-and-response-shaping.md)
+- [30. Assistant、Voice 与 Runtime Modes](./30-assistant-voice-and-runtime-modes.md)

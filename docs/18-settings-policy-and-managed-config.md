@@ -138,3 +138,5 @@ Claude Code 的 settings 系统本质上是“多源 merge + 托管策略优先 
 - [08-permissions-and-safety.md](./08-permissions-and-safety.md)
 - [12-cli-operations.md](./12-cli-operations.md)
 - [20-coordinator-swarm-and-teammate-collaboration.md](./20-coordinator-swarm-and-teammate-collaboration.md)
+- [24. GrowthBook、Analytics 与 Feature Control](./24-growthbook-analytics-and-feature-control.md)
+- [25. Hooks 与 Runtime Extensibility](./25-hooks-and-runtime-extensibility.md)

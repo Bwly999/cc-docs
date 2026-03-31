@@ -76,7 +76,22 @@ flowchart TD
 - 工具调用：[工具系统](./docs/05-tool-system.md)
 - 方法论总览：[Agent 设计理念研究](./docs/15-agent-philosophy-and-anthropic-design.md)
 
-### 路线三：回到源码验证
+### 路线三：继续补齐第三阶段源码专题
+
+适合已经读过主干文档，想继续扫清运行协议、灰度控制和特殊运行形态缺口的读者：
+
+- 协议与 transport：[22. CLI Structured IO、Control Protocol 与 Transports](./docs/22-cli-structured-io-and-transports.md)
+- API 接入层：[23. API Client、鉴权与 Provider 路由](./docs/23-api-client-auth-and-provider-routing.md)
+- 灰度与实验控制：[24. GrowthBook、Analytics 与 Feature Control](./docs/24-growthbook-analytics-and-feature-control.md)
+- Runtime hooks：[25. Hooks 与 Runtime Extensibility](./docs/25-hooks-and-runtime-extensibility.md)
+- 输入系统：[26. Keybindings 与 Vim 输入状态机](./docs/26-keybindings-and-vim-input-state-machine.md)
+- 输出风格：[27. Output Styles 与 Response Shaping](./docs/27-output-styles-and-response-shaping.md)
+- 远程基础设施：[28. Direct Connect、Server 与 Upstream Proxy](./docs/28-direct-connect-server-and-upstream-proxy.md)
+- 团队记忆：[29. Team Memory Sync 与 Shared Repo Memory](./docs/29-team-memory-sync-and-shared-repo-memory.md)
+- 特殊运行形态：[30. Assistant、Voice 与 Runtime Modes](./docs/30-assistant-voice-and-runtime-modes.md)
+- 工作流观察层：[31. Buddy、Git 状态与 Workflow Observability](./docs/31-buddy-git-and-workflow-observability.md)
+
+### 路线四：回到源码验证
 
 如果你已经有问题，想直接定位实现：
 
@@ -99,6 +114,8 @@ flowchart TD
 | Anthropic 如何做记忆 | [21. 记忆系统](./docs/21-memory-and-claude-md.md) | [19. 上下文压缩与历史治理](./docs/19-context-compression-and-history-management.md) |
 | Anthropic 如何做工具调用 | [05. 工具系统](./docs/05-tool-system.md) | [08. 权限与安全控制](./docs/08-permissions-and-safety.md) |
 | Anthropic 如何做多 agent 协作 | [20. Coordinator、Swarm 与 Teammate 协作](./docs/20-coordinator-swarm-and-teammate-collaboration.md) | [11. 子代理与任务系统](./docs/11-agents-and-tasks.md) |
+| Claude Code 如何被外部宿主接管 | [22. CLI Structured IO、Control Protocol 与 Transports](./docs/22-cli-structured-io-and-transports.md) | [28. Direct Connect、Server 与 Upstream Proxy](./docs/28-direct-connect-server-and-upstream-proxy.md) |
+| 为什么源码里的功能不一定可见 | [24. GrowthBook、Analytics 与 Feature Control](./docs/24-growthbook-analytics-and-feature-control.md) | [18. Settings、Policy 与托管配置](./docs/18-settings-policy-and-managed-config.md) |
 
 ## 继续进入文档地图
 
@@ -111,3 +128,4 @@ flowchart TD
 - [01. 项目总览](./docs/01-project-overview.md)
 - [03. 启动与主循环](./docs/03-startup-and-main-loop.md)
 - [15. Agent 设计理念研究](./docs/15-agent-philosophy-and-anthropic-design.md)
+- [docs/README.md](./docs/README.md)

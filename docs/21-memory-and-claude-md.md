@@ -168,3 +168,4 @@ Claude Code 的记忆系统体现出的不是“给模型一个 memory 字段”
 - [07-query-engine-and-context.md](./07-query-engine-and-context.md)
 - [19-context-compression-and-history-management.md](./19-context-compression-and-history-management.md)
 - [15-agent-philosophy-and-anthropic-design.md](./15-agent-philosophy-and-anthropic-design.md)
+- [29. Team Memory Sync 与 Shared Repo Memory](./29-team-memory-sync-and-shared-repo-memory.md)

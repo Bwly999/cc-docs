@@ -151,3 +151,5 @@ Anthropic 在这里展示的不是“多开几个 worker”，而是把 agent �
 ## 延伸阅读
 
 - [20-coordinator-swarm-and-teammate-collaboration.md](./20-coordinator-swarm-and-teammate-collaboration.md)
+- [25. Hooks 与 Runtime Extensibility](./25-hooks-and-runtime-extensibility.md)
+- [29. Team Memory Sync 与 Shared Repo Memory](./29-team-memory-sync-and-shared-repo-memory.md)

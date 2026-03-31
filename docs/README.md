@@ -4,13 +4,14 @@
 
 ## 这张地图怎么读
 
-这套文档不是按“文件平铺列表”来设计的，而是按五个递进层次来组织：
+这套文档不是按“文件平铺列表”来设计的，而是按五个递进层次组织主体，再接四组第三阶段专题：
 
 1. 先理解 Claude Code 是什么。
 2. 再理解 Claude Code 如何运行。
 3. 再理解它如何扩展、远程接入和组织协作。
 4. 再进入 Anthropic 的热点研究问题。
 5. 最后再看 CLI 操作与源码研究手册。
+6. 如果你想继续扫清剩余缺口，再进入第三阶段专题簇。
 
 ## Mermaid 图：文档结构图
 
@@ -21,11 +22,13 @@ flowchart TD
     A --> D["第三层\nClaude Code 如何扩展与协作"]
     A --> E["第四层\nAnthropic 在做什么"]
     A --> F["第五层\n如何使用与继续研究"]
+    A --> G["第三阶段专题簇"]
     B --> B1["00 / 01 / 02"]
     C --> C1["03 / 04 / 05 / 06 / 07 / 08"]
     D --> D1["09 / 10 / 11"]
     E --> E1["15 / 16 / 17 / 18 / 19 / 20 / 21"]
     F --> F1["12 / 13 / 14"]
+    G --> G1["22 / 23 / 24 / 25 / 26 / 27 / 28 / 29 / 30 / 31"]
 ```
 
 ## 第一层：先理解 Claude Code 是什么
@@ -102,6 +105,32 @@ flowchart TD
 - [12. CLI 操作手册](./12-cli-operations.md)
 - [13. 源码研究操作手册](./13-source-research-playbook.md)
 
+## 第三阶段专题簇：补齐剩余高价值缺口
+
+这一组不是新的主线起点，而是在你已经读过主体后，继续把“运行协议、灰度控制、输入系统、团队记忆、特殊运行形态”这些仍然重要但此前缺失的部分补齐。
+
+### 运行协议与接入面
+
+- [22. CLI Structured IO、Control Protocol 与 Transports](./22-cli-structured-io-and-transports.md)
+- [23. API Client、鉴权与 Provider 路由](./23-api-client-auth-and-provider-routing.md)
+- [28. Direct Connect、Server 与 Upstream Proxy](./28-direct-connect-server-and-upstream-proxy.md)
+
+### 控制、扩展与灰度治理
+
+- [24. GrowthBook、Analytics 与 Feature Control](./24-growthbook-analytics-and-feature-control.md)
+- [25. Hooks 与 Runtime Extensibility](./25-hooks-and-runtime-extensibility.md)
+- [27. Output Styles 与 Response Shaping](./27-output-styles-and-response-shaping.md)
+
+### 交互输入与运行形态
+
+- [26. Keybindings 与 Vim 输入状态机](./26-keybindings-and-vim-input-state-machine.md)
+- [30. Assistant、Voice 与 Runtime Modes](./30-assistant-voice-and-runtime-modes.md)
+- [31. Buddy、Git 状态与 Workflow Observability](./31-buddy-git-and-workflow-observability.md)
+
+### 协作型长期记忆
+
+- [29. Team Memory Sync 与 Shared Repo Memory](./29-team-memory-sync-and-shared-repo-memory.md)
+
 ## 按目标直接进入
 
 | 如果你想… | 先读 |
@@ -112,6 +141,8 @@ flowchart TD
 | 研究上下文和长会话治理 | [07. QueryEngine 与上下文](./07-query-engine-and-context.md) |
 | 研究 Anthropic 的方法论 | [15. Agent 设计理念研究](./15-agent-philosophy-and-anthropic-design.md) |
 | 研究 prompt、记忆、压缩 | [17](./17-system-prompt-and-model-resolution.md)、[19](./19-context-compression-and-history-management.md)、[21](./21-memory-and-claude-md.md) |
+| 研究 Claude Code 的协议层和宿主控制 | [22](./22-cli-structured-io-and-transports.md)、[28](./28-direct-connect-server-and-upstream-proxy.md) |
+| 研究灰度、feature control 和 hooks | [24](./24-growthbook-analytics-and-feature-control.md)、[25](./25-hooks-and-runtime-extensibility.md) |
 
 ## 写作约定
 
