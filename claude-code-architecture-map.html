@@ -1,0 +1,1702 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Claude Code 架构图 — 系统网络视图</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   CSS VARIABLES / DESIGN TOKENS
+   ============================================================ */
+:root {
+  --bg-primary: #080c16;
+  --bg-grid: #0e1424;
+  --node-bg: #151d30;
+  --node-border: #1e2a45;
+  --node-hover: #1a2540;
+  --text-primary: #e2e8f0;
+  --text-secondary: #8b95a8;
+  --text-dim: #4a5568;
+  --font-display: 'Outfit', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+
+  /* Edge type colors */
+  --edge-data-flow: #2ec4c4;
+  --edge-dependency: #8b95a8;
+  --edge-control: #e8734a;
+  --edge-event: #a06cd5;
+
+  /* Cluster colors */
+  --cluster-core: rgba(13, 27, 62, 0.35);
+  --cluster-interaction: rgba(46, 29, 13, 0.35);
+  --cluster-tool: rgba(13, 46, 46, 0.35);
+  --cluster-memory: rgba(29, 13, 46, 0.35);
+  --cluster-extension: rgba(46, 13, 29, 0.35);
+  --cluster-agent: rgba(13, 46, 29, 0.35);
+
+  /* Cluster accent colors (for node left borders) */
+  --accent-core: #3b82f6;
+  --accent-interaction: #f59e0b;
+  --accent-tool: #14b8a6;
+  --accent-memory: #a855f7;
+  --accent-extension: #f43f5e;
+  --accent-agent: #22c55e;
+  --accent-standalone: #6366f1;
+}
+
+/* ============================================================
+   BASE RESET & LAYOUT
+   ============================================================ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  overflow: hidden;
+  width: 100vw;
+  height: 100vh;
+  position: relative;
+}
+
+/* ============================================================
+   SVG CANVAS
+   ============================================================ */
+#diagram-container {
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  position: relative;
+}
+
+#diagram-container.panning {
+  cursor: grabbing;
+}
+
+#diagram-container.space-pan {
+  cursor: grab;
+}
+
+#diagram-container.space-pan.panning {
+  cursor: grabbing;
+}
+
+/* When hovering over a node, keep pointer cursor */
+.node-card {
+  cursor: pointer !important;
+}
+
+#diagram-container svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ============================================================
+   GRID BACKGROUND PATTERN
+   ============================================================ */
+.grid-bg {
+  fill: none;
+  stroke: var(--bg-grid);
+  stroke-width: 0.5;
+}
+
+/* ============================================================
+   CLUSTER STYLES
+   ============================================================ */
+.cluster-bg {
+  rx: 20;
+  ry: 20;
+  stroke-width: 1;
+  opacity: 0.35;
+  transition: opacity 0.4s ease;
+}
+
+.cluster-bg:hover {
+  opacity: 0.5;
+}
+
+.cluster-label {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.cluster-sublabel {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  font-size: 10px;
+  fill: var(--text-secondary);
+}
+
+.cluster-hidden {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
+.cluster-hidden + .cluster-group,
+.cluster-hidden ~ .cluster-group {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
+/* Cluster glow animation */
+@keyframes clusterPulse {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 0.4; }
+}
+
+.cluster-glow {
+  animation: clusterPulse 4s ease-in-out infinite;
+}
+
+/* ============================================================
+   NODE STYLES
+   ============================================================ */
+.node-card {
+  cursor: pointer;
+  transition: filter 0.2s ease;
+}
+
+.node-card:hover {
+  filter: brightness(1.3);
+}
+
+.node-card:hover .node-bg-rect {
+  fill: var(--node-hover);
+}
+
+.node-bg-rect {
+  rx: 8;
+  ry: 8;
+  fill: var(--node-bg);
+  stroke: var(--node-border);
+  stroke-width: 1;
+  transition: fill 0.2s ease, stroke-width 0.2s ease;
+}
+
+.node-card.selected .node-bg-rect {
+  stroke-width: 2;
+  filter: drop-shadow(0 0 8px currentColor);
+}
+
+.node-card.dimmed {
+  opacity: 0.15;
+  transition: opacity 0.3s ease;
+}
+
+.node-card.highlighted .node-bg-rect {
+  stroke-width: 2;
+}
+
+.node-name {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 13px;
+  fill: var(--text-primary);
+}
+
+.node-desc {
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-size: 10px;
+  fill: var(--text-secondary);
+}
+
+.node-file {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  font-size: 9px;
+  fill: var(--text-dim);
+}
+
+.node-accent-bar {
+  rx: 2;
+  ry: 2;
+}
+
+/* ============================================================
+   EDGE STYLES
+   ============================================================ */
+.edge-line {
+  fill: none;
+  transition: opacity 0.3s ease, stroke-width 0.3s ease;
+}
+
+.edge-line.dimmed {
+  opacity: 0.08;
+}
+
+.edge-line.highlighted {
+  stroke-width: 3;
+  filter: drop-shadow(0 0 4px currentColor);
+}
+
+/* Arrow markers */
+.arrow-marker {
+  fill: currentColor;
+}
+
+/* ============================================================
+   PARTICLE ANIMATIONS
+   ============================================================ */
+.flow-particle {
+  opacity: 0.9;
+}
+
+@keyframes particleGlow {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+
+.flow-particle circle {
+  animation: particleGlow 1.5s ease-in-out infinite;
+}
+
+/* ============================================================
+   TOOLTIP
+   ============================================================ */
+.tooltip {
+  position: fixed;
+  background: #1a2235;
+  border: 1px solid #2a3a5a;
+  border-radius: 8px;
+  padding: 12px 16px;
+  max-width: 320px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  z-index: 1000;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  font-family: var(--font-display);
+}
+
+.tooltip.visible {
+  opacity: 1;
+}
+
+.tooltip-title {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+}
+
+.tooltip-desc {
+  font-weight: 300;
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+
+.tooltip-file {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--edge-data-flow);
+  background: rgba(46, 196, 196, 0.1);
+  padding: 3px 8px;
+  border-radius: 4px;
+  display: inline-block;
+}
+
+.tooltip-edge-type {
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+}
+
+.tooltip-edge-type span {
+  font-weight: 600;
+}
+
+.tooltip-edge-desc {
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+/* ============================================================
+   TOOLBAR / UI CONTROLS
+   ============================================================ */
+.toolbar {
+  position: fixed;
+  top: 20px;
+  left: 20px;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.toolbar-title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 20px;
+  color: var(--text-primary);
+  letter-spacing: -0.5px;
+  margin-bottom: 4px;
+}
+
+.toolbar-subtitle {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+
+.toolbar-btn {
+  background: #151d30;
+  border: 1px solid #1e2a45;
+  color: var(--text-secondary);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 8px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.toolbar-btn:hover {
+  background: #1a2540;
+  color: var(--text-primary);
+  border-color: #2a3a5a;
+}
+
+.toolbar-btn.active {
+  background: #1e2a45;
+  color: var(--text-primary);
+  border-color: var(--accent-core);
+}
+
+.search-wrapper {
+  position: relative;
+}
+
+.search-input {
+  background: #151d30;
+  border: 1px solid #1e2a45;
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: 12px;
+  padding: 8px 14px 8px 32px;
+  border-radius: 6px;
+  outline: none;
+  width: 200px;
+  transition: all 0.2s ease;
+}
+
+.search-input::placeholder {
+  color: var(--text-dim);
+}
+
+.search-input:focus {
+  border-color: var(--accent-core);
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15);
+}
+
+.search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+/* ============================================================
+   CLUSTER TOGGLE BUTTONS
+   ============================================================ */
+.cluster-toggles {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cluster-toggle-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 500;
+  border: 1px solid transparent;
+  background: rgba(21, 29, 48, 0.85);
+  color: var(--text-secondary);
+  transition: all 0.2s ease;
+  backdrop-filter: blur(8px);
+}
+
+.cluster-toggle-btn:hover {
+  color: var(--text-primary);
+  border-color: #2a3a5a;
+}
+
+.cluster-toggle-btn.inactive {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+
+.cluster-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* ============================================================
+   LEGEND
+   ============================================================ */
+.legend {
+  position: fixed;
+  bottom: 20px;
+  left: 20px;
+  background: rgba(21, 29, 48, 0.92);
+  border: 1px solid #1e2a45;
+  border-radius: 10px;
+  padding: 16px 20px;
+  z-index: 100;
+  backdrop-filter: blur(12px);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+  min-width: 260px;
+}
+
+.legend.hidden {
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+}
+
+.legend-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--text-primary);
+  margin-bottom: 12px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.legend-item:last-child {
+  margin-bottom: 0;
+}
+
+.legend-line {
+  width: 36px;
+  height: 2px;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.legend-line-label {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+.legend-line-label span {
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-left: 4px;
+}
+
+/* ============================================================
+   ZOOM CONTROLS
+   ============================================================ */
+.zoom-controls {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 100;
+}
+
+.zoom-btn {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(21, 29, 48, 0.92);
+  border: 1px solid #1e2a45;
+  border-radius: 8px;
+  color: var(--text-secondary);
+  font-size: 18px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  backdrop-filter: blur(8px);
+}
+
+.zoom-btn:hover {
+  color: var(--text-primary);
+  background: #1a2540;
+  border-color: #2a3a5a;
+}
+
+/* ============================================================
+   STATS
+   ============================================================ */
+.stats-bar {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(21, 29, 48, 0.8);
+  border: 1px solid #1e2a45;
+  border-radius: 20px;
+  padding: 6px 18px;
+  z-index: 100;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-dim);
+  backdrop-filter: blur(8px);
+  display: flex;
+  gap: 20px;
+}
+
+.stats-bar span {
+  color: var(--text-secondary);
+}
+</style>
+</head>
+<body>
+
+<!-- ============================================================
+     TOOLTIP ELEMENT
+     ============================================================ -->
+<div id="tooltip" class="tooltip">
+  <div class="tooltip-title" id="tooltip-title"></div>
+  <div class="tooltip-desc" id="tooltip-desc"></div>
+  <div class="tooltip-file" id="tooltip-file"></div>
+  <div id="tooltip-edge-info" style="display:none">
+    <div class="tooltip-edge-type" id="tooltip-edge-type"></div>
+    <div class="tooltip-edge-desc" id="tooltip-edge-desc"></div>
+  </div>
+</div>
+
+<!-- ============================================================
+     LEFT TOOLBAR
+     ============================================================ -->
+<div class="toolbar">
+  <div class="toolbar-title">Claude Code 架构图</div>
+  <div class="toolbar-subtitle">System Architecture Map v2.0</div>
+  <div class="search-wrapper">
+    <span class="search-icon">&#x1F50D;</span>
+    <input type="text" class="search-input" id="searchInput" placeholder="搜索模块...">
+  </div>
+  <button class="toolbar-btn" id="btnToggleLegend" onclick="toggleLegend()">
+    <span>&#x25C8;</span> 图例
+  </button>
+  <button class="toolbar-btn" id="btnResetView" onclick="resetView()">
+    <span>&#x21BB;</span> 重置视图
+  </button>
+  <button class="toolbar-btn" id="btnFitAll" onclick="fitAll()">
+    <span>&#x25A9;</span> 适应窗口
+  </button>
+</div>
+
+<!-- ============================================================
+     RIGHT CLUSTER TOGGLES
+     ============================================================ -->
+<div class="cluster-toggles" id="clusterToggles"></div>
+
+<!-- ============================================================
+     LEGEND
+     ============================================================ -->
+<div class="legend" id="legend">
+  <div class="legend-title">连线类型</div>
+  <div class="legend-item">
+    <svg width="36" height="12"><line x1="0" y1="6" x2="36" y2="6" stroke="#2ec4c4" stroke-width="2"/></svg>
+    <div class="legend-line-label"><span style="color:#2ec4c4">——</span> 数据流 Data Flow</div>
+  </div>
+  <div class="legend-item">
+    <svg width="36" height="12"><line x1="0" y1="6" x2="36" y2="6" stroke="#8b95a8" stroke-width="1.5" stroke-dasharray="6,3"/></svg>
+    <div class="legend-line-label"><span style="color:#8b95a8">- -</span> 依赖 Dependency</div>
+  </div>
+  <div class="legend-item">
+    <svg width="36" height="12"><line x1="0" y1="6" x2="36" y2="6" stroke="#e8734a" stroke-width="1.5" stroke-dasharray="2,3"/></svg>
+    <div class="legend-line-label"><span style="color:#e8734a">···</span> 控制流 Control</div>
+  </div>
+  <div class="legend-item">
+    <svg width="36" height="12"><line x1="0" y1="6" x2="36" y2="6" stroke="#a06cd5" stroke-width="1" stroke-dasharray="1,4" opacity="0.7"/></svg>
+    <div class="legend-line-label"><span style="color:#a06cd5">· ·</span> 事件 Event</div>
+  </div>
+</div>
+
+<!-- ============================================================
+     ZOOM CONTROLS
+     ============================================================ -->
+<div class="zoom-controls">
+  <button class="zoom-btn" onclick="zoomIn()" title="放大">+</button>
+  <button class="zoom-btn" onclick="zoomOut()" title="缩小">−</button>
+  <button class="zoom-btn" onclick="resetView()" title="重置">&#x21BB;</button>
+</div>
+
+<!-- ============================================================
+     STATS BAR
+     ============================================================ -->
+<div class="stats-bar">
+  <span>节点: <strong style="color:#e2e8f0">26</strong></span>
+  <span>连线: <strong style="color:#e2e8f0">40</strong></span>
+  <span>集群: <strong style="color:#e2e8f0">6</strong></span>
+  <span id="zoomLevel">缩放: <strong style="color:#e2e8f0">100%</strong></span>
+</div>
+
+<!-- ============================================================
+     SVG DIAGRAM
+     ============================================================ -->
+<div id="diagram-container">
+  <svg id="diagramSvg" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <!-- Grid pattern -->
+      <pattern id="gridPattern" width="40" height="40" patternUnits="userSpaceOnUse">
+        <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#0e1424" stroke-width="0.5"/>
+      </pattern>
+      <pattern id="gridPatternLarge" width="200" height="200" patternUnits="userSpaceOnUse">
+        <rect width="200" height="200" fill="url(#gridPattern)"/>
+        <path d="M 200 0 L 0 0 0 200" fill="none" stroke="#111a2e" stroke-width="1"/>
+      </pattern>
+
+      <!-- Arrow markers for each edge type -->
+      <marker id="arrow-data-flow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+        <path d="M0,0 L8,3 L0,6 L2,3 Z" fill="#2ec4c4"/>
+      </marker>
+      <marker id="arrow-dependency" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+        <path d="M0,0 L8,3 L0,6 L2,3 Z" fill="#8b95a8"/>
+      </marker>
+      <marker id="arrow-control" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+        <path d="M0,0 L8,3 L0,6 L2,3 Z" fill="#e8734a"/>
+      </marker>
+      <marker id="arrow-event" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+        <path d="M0,0 L8,3 L0,6 L2,3 Z" fill="#a06cd5"/>
+      </marker>
+
+      <!-- Glow filters -->
+      <filter id="glow-data-flow" x="-50%" y="-50%" width="200%" height="200%">
+        <feGaussianBlur stdDeviation="3" result="blur"/>
+        <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <filter id="glow-node" x="-20%" y="-20%" width="140%" height="140%">
+        <feGaussianBlur stdDeviation="4" result="blur"/>
+        <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+    </defs>
+
+    <!-- Background -->
+    <rect width="2400" height="1600" fill="#080c16"/>
+    <rect width="2400" height="1600" fill="url(#gridPatternLarge)"/>
+
+    <!-- Main transform group -->
+    <g id="mainGroup">
+      <!-- ============================================================
+           CLUSTERS (background regions)
+           ============================================================ -->
+      <g id="clustersGroup"></g>
+
+      <!-- ============================================================
+           EDGES
+           ============================================================ -->
+      <g id="edgesGroup"></g>
+
+      <!-- ============================================================
+           PARTICLES (animated flow dots)
+           ============================================================ -->
+      <g id="particlesGroup"></g>
+
+      <!-- ============================================================
+           NODES
+           ============================================================ -->
+      <g id="nodesGroup"></g>
+    </g>
+  </svg>
+</div>
+
+<!-- ============================================================
+     JAVASCRIPT — DATA MODEL & RENDERING
+     ============================================================ -->
+<script>
+// ============================================================
+// DATA: CLUSTERS
+// ============================================================
+const CLUSTERS = [
+  {
+    id: 'core',
+    name: 'Core Engine',
+    nameZh: '核心引擎',
+    color: '#3b82f6',
+    bg: 'rgba(13, 27, 62, 0.35)',
+    stroke: '#3b82f640',
+    x: 800, y: 500, w: 560, h: 340
+  },
+  {
+    id: 'interaction',
+    name: 'Interaction',
+    nameZh: '交互入口',
+    color: '#f59e0b',
+    bg: 'rgba(46, 29, 13, 0.35)',
+    stroke: '#f59e0b40',
+    x: 60, y: 80, w: 520, h: 380
+  },
+  {
+    id: 'tool',
+    name: 'Tool System',
+    nameZh: '工具系统',
+    color: '#14b8a6',
+    bg: 'rgba(13, 46, 46, 0.35)',
+    stroke: '#14b8a640',
+    x: 1600, y: 420, w: 540, h: 380
+  },
+  {
+    id: 'memory',
+    name: 'Memory & Context',
+    nameZh: '记忆与上下文',
+    color: '#a855f7',
+    bg: 'rgba(29, 13, 46, 0.35)',
+    stroke: '#a855f740',
+    x: 80, y: 820, w: 540, h: 380
+  },
+  {
+    id: 'extension',
+    name: 'Extension',
+    nameZh: '扩展体系',
+    color: '#f43f5e',
+    bg: 'rgba(46, 13, 29, 0.35)',
+    stroke: '#f43f5e40',
+    x: 800, y: 1050, w: 560, h: 340
+  },
+  {
+    id: 'agent',
+    name: 'Multi-Agent',
+    nameZh: '多Agent协作',
+    color: '#22c55e',
+    bg: 'rgba(13, 46, 29, 0.35)',
+    stroke: '#22c55e40',
+    x: 1580, y: 80, w: 540, h: 380
+  }
+];
+
+// ============================================================
+// DATA: NODES
+// ============================================================
+const NODES = [
+  // Cluster: Core Engine
+  { id: 'query-engine', name: 'QueryEngine', desc: '会话执行核心', file: 'QueryEngine.ts', cluster: 'core', x: 920, y: 560, w: 160, h: 64 },
+  { id: 'system-prompt', name: 'SystemPrompt', desc: '提示词装配', file: 'utils/systemPrompt.ts', cluster: 'core', x: 1120, y: 560, w: 160, h: 64 },
+  { id: 'context', name: 'Context', desc: '上下文收集', file: 'context.ts', cluster: 'core', x: 920, y: 720, w: 160, h: 64 },
+  { id: 'model-api', name: 'Model API', desc: 'LLM 调用', file: 'services/api/', cluster: 'core', x: 1120, y: 720, w: 160, h: 64 },
+
+  // Cluster: Interaction
+  { id: 'main-tsx', name: 'main.tsx', desc: '启动编排器', file: 'main.tsx', cluster: 'interaction', x: 140, y: 160, w: 160, h: 64 },
+  { id: 'repl', name: 'REPL', desc: '主交互屏', file: 'screens/REPL.tsx', cluster: 'interaction', x: 380, y: 160, w: 160, h: 64 },
+  { id: 'app-state', name: 'AppState', desc: '全局状态', file: 'state/AppStateStore.ts', cluster: 'interaction', x: 140, y: 310, w: 160, h: 64 },
+  { id: 'commands', name: 'Commands', desc: 'Slash 命令系统', file: 'commands.ts', cluster: 'interaction', x: 380, y: 310, w: 160, h: 64 },
+
+  // Cluster: Tool System
+  { id: 'tool-registry', name: 'Tool Registry', desc: '工具注册表', file: 'tools.ts', cluster: 'tool', x: 1700, y: 510, w: 170, h: 64 },
+  { id: 'tool-types', name: 'Tool Types', desc: '工具类型/上下文', file: 'Tool.ts', cluster: 'tool', x: 1940, y: 510, w: 170, h: 64 },
+  { id: 'permission', name: 'Permission', desc: '权限系统', file: 'utils/permissions/', cluster: 'tool', x: 1700, y: 680, w: 170, h: 64 },
+  { id: 'agent-tool', name: 'AgentTool', desc: '子代理工具', file: 'tools/AgentTool/', cluster: 'tool', x: 1940, y: 680, w: 170, h: 64 },
+
+  // Cluster: Memory & Context
+  { id: 'claude-md', name: 'CLAUDE.md', desc: '工作区记忆', file: 'utils/claudemd.ts', cluster: 'memory', x: 140, y: 920, w: 160, h: 64 },
+  { id: 'session-memory', name: 'Session Memory', desc: '会话记忆', file: 'services/SessionMemory/', cluster: 'memory', x: 400, y: 920, w: 170, h: 64 },
+  { id: 'agent-memory', name: 'Agent Memory', desc: 'Agent 持久记忆', file: 'tools/AgentTool/agentMemory.ts', cluster: 'memory', x: 140, y: 1080, w: 170, h: 64 },
+  { id: 'compact', name: 'Compact', desc: '上下文压缩', file: 'services/compact/', cluster: 'memory', x: 400, y: 1080, w: 160, h: 64 },
+
+  // Cluster: Extension
+  { id: 'skills', name: 'Skills', desc: '技能系统', file: 'skills/', cluster: 'extension', x: 860, y: 1130, w: 160, h: 64 },
+  { id: 'plugins', name: 'Plugins', desc: '插件系统', file: 'plugins/', cluster: 'extension', x: 1100, y: 1130, w: 160, h: 64 },
+  { id: 'mcp', name: 'MCP', desc: 'MCP 客户端', file: 'services/mcp/', cluster: 'extension', x: 860, y: 1290, w: 160, h: 64 },
+  { id: 'lsp', name: 'LSP', desc: 'LSP 管理', file: 'services/lsp/', cluster: 'extension', x: 1100, y: 1290, w: 160, h: 64 },
+
+  // Cluster: Multi-Agent
+  { id: 'coordinator', name: 'Coordinator', desc: '协调者模式', file: 'coordinator/', cluster: 'agent', x: 1640, y: 160, w: 170, h: 64 },
+  { id: 'teammate', name: 'Teammate', desc: 'In-Process 协作者', file: 'tasks/InProcessTeammateTask/', cluster: 'agent', x: 1880, y: 160, w: 190, h: 64 },
+  { id: 'swarm', name: 'Swarm', desc: '团队协作', file: 'utils/swarm/', cluster: 'agent', x: 1640, y: 320, w: 160, h: 64 },
+  { id: 'feature-flags', name: 'Feature Flags', desc: '灰度控制', file: 'services/analytics/growthbook.ts', cluster: 'agent', x: 1880, y: 320, w: 190, h: 64 },
+
+  // Standalone
+  { id: 'bridge-remote', name: 'Bridge/Remote', desc: '远程与桥接', file: 'bridge/ + remote/', cluster: null, x: 1600, y: 1060, w: 170, h: 64 }
+];
+
+// Build lookup
+const nodeMap = {};
+NODES.forEach(n => nodeMap[n.id] = n);
+
+// ============================================================
+// DATA: EDGES
+// ============================================================
+const EDGES = [
+  // data-flow (1-10)
+  { from: 'repl', to: 'query-engine', type: 'data-flow', desc: '用户消息提交' },
+  { from: 'query-engine', to: 'context', type: 'data-flow', desc: '请求上下文' },
+  { from: 'query-engine', to: 'system-prompt', type: 'data-flow', desc: '构建提示词' },
+  { from: 'query-engine', to: 'model-api', type: 'data-flow', desc: 'LLM 调用' },
+  { from: 'model-api', to: 'query-engine', type: 'data-flow', desc: '返回结果/工具调用' },
+  { from: 'context', to: 'system-prompt', type: 'data-flow', desc: '注入上下文' },
+  { from: 'query-engine', to: 'compact', type: 'data-flow', desc: '触发压缩' },
+  { from: 'compact', to: 'query-engine', type: 'data-flow', desc: '返回压缩结果' },
+  { from: 'repl', to: 'app-state', type: 'data-flow', desc: '状态变更' },
+  { from: 'app-state', to: 'repl', type: 'data-flow', desc: '状态订阅' },
+
+  // dependency (11-27)
+  { from: 'main-tsx', to: 'repl', type: 'dependency', desc: '启动 REPL' },
+  { from: 'main-tsx', to: 'commands', type: 'dependency', desc: '装配命令' },
+  { from: 'main-tsx', to: 'tool-registry', type: 'dependency', desc: '装配工具' },
+  { from: 'main-tsx', to: 'app-state', type: 'dependency', desc: '创建状态' },
+  { from: 'query-engine', to: 'tool-registry', type: 'dependency', desc: '获取工具列表' },
+  { from: 'tool-registry', to: 'tool-types', type: 'dependency', desc: '类型定义' },
+  { from: 'agent-tool', to: 'query-engine', type: 'dependency', desc: '创建子引擎' },
+  { from: 'coordinator', to: 'agent-tool', type: 'dependency', desc: '派发子代理' },
+  { from: 'teammate', to: 'query-engine', type: 'dependency', desc: '运行会话' },
+  { from: 'skills', to: 'system-prompt', type: 'dependency', desc: '注入 skill prompt' },
+  { from: 'plugins', to: 'commands', type: 'dependency', desc: '注册命令' },
+  { from: 'plugins', to: 'skills', type: 'dependency', desc: '注册技能' },
+  { from: 'plugins', to: 'mcp', type: 'dependency', desc: '注册 MCP server' },
+  { from: 'mcp', to: 'tool-registry', type: 'dependency', desc: '注册 MCP 工具' },
+  { from: 'lsp', to: 'tool-registry', type: 'dependency', desc: '注册 LSP 工具' },
+  { from: 'feature-flags', to: 'tool-registry', type: 'dependency', desc: '功能开关' },
+  { from: 'feature-flags', to: 'commands', type: 'dependency', desc: '命令可见性' },
+
+  // control (28-38)
+  { from: 'tool-registry', to: 'permission', type: 'control', desc: '权限检查' },
+  { from: 'agent-tool', to: 'permission', type: 'control', desc: '子代理权限' },
+  { from: 'permission', to: 'repl', type: 'control', desc: '权限弹窗' },
+  { from: 'teammate', to: 'swarm', type: 'control', desc: '权限同步' },
+  { from: 'swarm', to: 'permission', type: 'control', desc: 'Leader 审批' },
+  { from: 'bridge-remote', to: 'query-engine', type: 'control', desc: '远程控制' },
+  { from: 'bridge-remote', to: 'app-state', type: 'control', desc: '状态同步' },
+  { from: 'main-tsx', to: 'bridge-remote', type: 'control', desc: '启动远程模式' },
+  { from: 'claude-md', to: 'context', type: 'control', desc: '工作区指令' },
+  { from: 'session-memory', to: 'compact', type: 'control', desc: '会话摘要' },
+  { from: 'agent-memory', to: 'system-prompt', type: 'control', desc: 'Agent 经验注入' },
+
+  // event (39-40)
+  { from: 'compact', to: 'session-memory', type: 'event', desc: '写入摘要' },
+  { from: 'query-engine', to: 'agent-memory', type: 'event', desc: '更新经验' }
+];
+
+// ============================================================
+// EDGE STYLE CONFIG
+// ============================================================
+const EDGE_STYLES = {
+  'data-flow': { color: '#2ec4c4', width: 2, dasharray: '', marker: 'arrow-data-flow', hasParticles: true },
+  'dependency': { color: '#8b95a8', width: 1.2, dasharray: '8,4', marker: 'arrow-dependency', hasParticles: false },
+  'control':    { color: '#e8734a', width: 1.5, dasharray: '3,4', marker: 'arrow-control', hasParticles: false },
+  'event':      { color: '#a06cd5', width: 1, dasharray: '1,5', marker: 'arrow-event', hasParticles: false }
+};
+
+const EDGE_TYPE_LABELS = {
+  'data-flow': '数据流',
+  'dependency': '依赖',
+  'control': '控制流',
+  'event': '事件'
+};
+
+// ============================================================
+// SVG RENDERING
+// ============================================================
+const svgNS = 'http://www.w3.org/2000/svg';
+const svg = document.getElementById('diagramSvg');
+const mainGroup = document.getElementById('mainGroup');
+const clustersGroup = document.getElementById('clustersGroup');
+const edgesGroup = document.getElementById('edgesGroup');
+const particlesGroup = document.getElementById('particlesGroup');
+const nodesGroup = document.getElementById('nodesGroup');
+const tooltip = document.getElementById('tooltip');
+const container = document.getElementById('diagram-container');
+
+// Track elements
+const clusterElements = {};
+const nodeElements = {};
+const edgeElements = [];
+let selectedNode = null;
+let highlightedNodes = new Set();
+let highlightedEdges = new Set();
+
+// ============================================================
+// VIEW STATE (pan/zoom)
+// ============================================================
+let viewState = { x: 0, y: 0, scale: 0.75 };
+const MIN_SCALE = 0.2;
+const MAX_SCALE = 3;
+const defaultView = { x: 0, y: 0, scale: 0.75 };
+
+function applyView() {
+  mainGroup.setAttribute('transform',
+    `translate(${viewState.x}, ${viewState.y}) scale(${viewState.scale})`
+  );
+  document.getElementById('zoomLevel').innerHTML =
+    `缩放: <strong style="color:#e2e8f0">${Math.round(viewState.scale * 100)}%</strong>`;
+}
+
+// ============================================================
+// RENDER CLUSTERS
+// ============================================================
+function renderClusters() {
+  CLUSTERS.forEach(c => {
+    const g = document.createElementNS(svgNS, 'g');
+    g.classList.add('cluster-group');
+    g.dataset.clusterId = c.id;
+
+    // Background glow rect
+    const glowRect = document.createElementNS(svgNS, 'rect');
+    glowRect.setAttribute('x', c.x - 8);
+    glowRect.setAttribute('y', c.y - 8);
+    glowRect.setAttribute('width', c.w + 16);
+    glowRect.setAttribute('height', c.h + 16);
+    glowRect.setAttribute('rx', 24);
+    glowRect.setAttribute('ry', 24);
+    glowRect.setAttribute('fill', c.color);
+    glowRect.setAttribute('opacity', 0.04);
+    glowRect.classList.add('cluster-glow');
+    g.appendChild(glowRect);
+
+    // Background rect
+    const rect = document.createElementNS(svgNS, 'rect');
+    rect.setAttribute('x', c.x);
+    rect.setAttribute('y', c.y);
+    rect.setAttribute('width', c.w);
+    rect.setAttribute('height', c.h);
+    rect.setAttribute('rx', 20);
+    rect.setAttribute('ry', 20);
+    rect.setAttribute('fill', c.bg);
+    rect.setAttribute('stroke', c.stroke);
+    rect.setAttribute('stroke-width', 1);
+    rect.classList.add('cluster-bg');
+    rect.id = `cluster-bg-${c.id}`;
+    g.appendChild(rect);
+
+    // Label
+    const label = document.createElementNS(svgNS, 'text');
+    label.setAttribute('x', c.x + 16);
+    label.setAttribute('y', c.y + 28);
+    label.classList.add('cluster-label');
+    label.setAttribute('fill', c.color);
+    label.textContent = c.nameZh;
+    g.appendChild(label);
+
+    const sublabel = document.createElementNS(svgNS, 'text');
+    sublabel.setAttribute('x', c.x + 16);
+    sublabel.setAttribute('y', c.y + 44);
+    sublabel.classList.add('cluster-sublabel');
+    sublabel.textContent = c.name;
+    g.appendChild(sublabel);
+
+    clustersGroup.appendChild(g);
+    clusterElements[c.id] = g;
+  });
+}
+
+// ============================================================
+// RENDER EDGES
+// ============================================================
+function getEdgePath(edge) {
+  const from = nodeMap[edge.from];
+  const to = nodeMap[edge.to];
+  if (!from || !to) return null;
+
+  // Calculate center points of nodes
+  const fx = from.x + from.w / 2;
+  const fy = from.y + from.h / 2;
+  const tx = to.x + to.w / 2;
+  const ty = to.y + to.h / 2;
+
+  // Find intersection points with node boundaries
+  const fromPt = getEdgePoint(from, tx, ty);
+  const toPt = getEdgePoint(to, fx, fy);
+
+  // Use slight curve for visual interest
+  const midX = (fromPt.x + toPt.x) / 2;
+  const midY = (fromPt.y + toPt.y) / 2;
+  const dx = toPt.x - fromPt.x;
+  const dy = toPt.y - fromPt.y;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+  const curveOffset = Math.min(dist * 0.08, 20);
+
+  // Offset perpendicular to the line for visual separation
+  const nx = -dy / dist * curveOffset;
+  const ny = dx / dist * curveOffset;
+
+  // Check if this is a bidirectional edge (same nodes reversed exists)
+  const hasReverse = EDGES.some(e =>
+    e.from === edge.to && e.to === edge.from && e !== edge
+  );
+
+  let path;
+  if (hasReverse) {
+    // Curve this one to avoid overlap
+    const cpx = midX + nx;
+    const cpy = midY + ny;
+    path = `M${fromPt.x},${fromPt.y} Q${cpx},${cpy} ${toPt.x},${toPt.y}`;
+  } else {
+    // Slight curve
+    const cpx = midX + nx * 0.3;
+    const cpy = midY + ny * 0.3;
+    path = `M${fromPt.x},${fromPt.y} Q${cpx},${cpy} ${toPt.x},${toPt.y}`;
+  }
+
+  return { path, fromPt, toPt };
+}
+
+function getEdgePoint(node, targetX, targetY) {
+  const cx = node.x + node.w / 2;
+  const cy = node.y + node.h / 2;
+  const dx = targetX - cx;
+  const dy = targetY - cy;
+
+  if (dx === 0 && dy === 0) return { x: cx, y: cy };
+
+  const absDx = Math.abs(dx);
+  const absDy = Math.abs(dy);
+  const hw = node.w / 2 + 4;
+  const hh = node.h / 2 + 4;
+
+  let scale;
+  if (absDx * hh > absDy * hw) {
+    scale = hw / absDx;
+  } else {
+    scale = hh / absDy;
+  }
+
+  return {
+    x: cx + dx * scale,
+    y: cy + dy * scale
+  };
+}
+
+function renderEdges() {
+  EDGES.forEach((edge, idx) => {
+    const pathData = getEdgePath(edge);
+    if (!pathData) return;
+
+    const style = EDGE_STYLES[edge.type];
+
+    // Create path element
+    const path = document.createElementNS(svgNS, 'path');
+    path.setAttribute('d', pathData.path);
+    path.setAttribute('stroke', style.color);
+    path.setAttribute('stroke-width', style.width);
+    if (style.dasharray) {
+      path.setAttribute('stroke-dasharray', style.dasharray);
+    }
+    path.setAttribute('fill', 'none');
+    path.setAttribute('marker-end', `url(#${style.marker})`);
+    path.classList.add('edge-line');
+    path.dataset.edgeIndex = idx;
+    path.dataset.from = edge.from;
+    path.dataset.to = edge.to;
+    path.id = `edge-${idx}`;
+
+    // Edge hover
+    path.addEventListener('mouseenter', (e) => showEdgeTooltip(e, edge));
+    path.addEventListener('mousemove', (e) => moveTooltip(e));
+    path.addEventListener('mouseleave', hideTooltip);
+
+    edgesGroup.appendChild(path);
+    edgeElements.push(path);
+
+    // Create particles for data-flow edges
+    if (style.hasParticles) {
+      createParticles(pathData.path, style.color, idx);
+    }
+  });
+}
+
+// ============================================================
+// PARTICLES
+// ============================================================
+function createParticles(pathD, color, edgeIdx) {
+  const particleCount = 3;
+  for (let i = 0; i < particleCount; i++) {
+    const g = document.createElementNS(svgNS, 'g');
+    g.classList.add('flow-particle');
+
+    const circle = document.createElementNS(svgNS, 'circle');
+    circle.setAttribute('r', '3');
+    circle.setAttribute('fill', color);
+    circle.setAttribute('opacity', '0.8');
+    circle.setAttribute('filter', 'url(#glow-data-flow)');
+    g.appendChild(circle);
+
+    const animateMotion = document.createElementNS(svgNS, 'animateMotion');
+    animateMotion.setAttribute('dur', `${2.5 + i * 0.8}s`);
+    animateMotion.setAttribute('repeatCount', 'indefinite');
+    animateMotion.setAttribute('begin', `${i * 0.9}s`);
+
+    const mpath = document.createElementNS(svgNS, 'mpath');
+    mpath.setAttributeNS('http://www.w3.org/1999/xlink', 'href', `#edge-${edgeIdx}`);
+    // Also set native attribute
+    mpath.setAttribute('href', `#edge-${edgeIdx}`);
+
+    animateMotion.appendChild(mpath);
+    g.appendChild(animateMotion);
+
+    particlesGroup.appendChild(g);
+  }
+}
+
+// ============================================================
+// RENDER NODES
+// ============================================================
+function renderNodes() {
+  NODES.forEach(node => {
+    const g = document.createElementNS(svgNS, 'g');
+    g.classList.add('node-card');
+    g.dataset.nodeId = node.id;
+    g.id = `node-${node.id}`;
+
+    // Card background
+    const bgRect = document.createElementNS(svgNS, 'rect');
+    bgRect.setAttribute('x', node.x);
+    bgRect.setAttribute('y', node.y);
+    bgRect.setAttribute('width', node.w);
+    bgRect.setAttribute('height', node.h);
+    bgRect.classList.add('node-bg-rect');
+    g.appendChild(bgRect);
+
+    // Accent bar (left side)
+    const accentColor = node.cluster
+      ? CLUSTERS.find(c => c.id === node.cluster)?.color
+      : '#6366f1';
+
+    const accentBar = document.createElementNS(svgNS, 'rect');
+    accentBar.setAttribute('x', node.x);
+    accentBar.setAttribute('y', node.y + 6);
+    accentBar.setAttribute('width', 3);
+    accentBar.setAttribute('height', node.h - 12);
+    accentBar.setAttribute('fill', accentColor);
+    accentBar.setAttribute('rx', 2);
+    accentBar.setAttribute('ry', 2);
+    accentBar.classList.add('node-accent-bar');
+    g.appendChild(accentBar);
+
+    // Node name
+    const nameText = document.createElementNS(svgNS, 'text');
+    nameText.setAttribute('x', node.x + 14);
+    nameText.setAttribute('y', node.y + 22);
+    nameText.classList.add('node-name');
+    nameText.textContent = node.name;
+    g.appendChild(nameText);
+
+    // Description
+    const descText = document.createElementNS(svgNS, 'text');
+    descText.setAttribute('x', node.x + 14);
+    descText.setAttribute('y', node.y + 38);
+    descText.classList.add('node-desc');
+    descText.textContent = node.desc;
+    g.appendChild(descText);
+
+    // File path
+    const fileText = document.createElementNS(svgNS, 'text');
+    fileText.setAttribute('x', node.x + 14);
+    fileText.setAttribute('y', node.y + 54);
+    fileText.classList.add('node-file');
+    fileText.textContent = node.file;
+    g.appendChild(fileText);
+
+    // Invisible hit area (wider for easier interaction)
+    const hitRect = document.createElementNS(svgNS, 'rect');
+    hitRect.setAttribute('x', node.x - 4);
+    hitRect.setAttribute('y', node.y - 4);
+    hitRect.setAttribute('width', node.w + 8);
+    hitRect.setAttribute('height', node.h + 8);
+    hitRect.setAttribute('fill', 'transparent');
+    hitRect.style.cursor = 'pointer';
+    g.appendChild(hitRect);
+
+    // Event listeners
+    g.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selectNode(node.id);
+    });
+    g.addEventListener('mouseenter', (e) => showNodeTooltip(e, node));
+    g.addEventListener('mousemove', (e) => moveTooltip(e));
+    g.addEventListener('mouseleave', hideTooltip);
+
+    nodesGroup.appendChild(g);
+    nodeElements[node.id] = g;
+  });
+}
+
+// ============================================================
+// NODE SELECTION / HIGHLIGHT
+// ============================================================
+function selectNode(nodeId) {
+  // Clear previous selection
+  if (selectedNode === nodeId) {
+    clearSelection();
+    return;
+  }
+
+  clearSelection();
+  selectedNode = nodeId;
+
+  // Find all connected edges and nodes
+  highlightedNodes.add(nodeId);
+  const connectedEdges = new Set();
+
+  edgeElements.forEach((el, idx) => {
+    const edge = EDGES[idx];
+    if (edge.from === nodeId || edge.to === nodeId) {
+      connectedEdges.add(idx);
+      highlightedEdges.add(idx);
+      highlightedNodes.add(edge.from);
+      highlightedNodes.add(edge.to);
+    }
+  });
+
+  // Dim non-highlighted elements
+  NODES.forEach(n => {
+    const el = nodeElements[n.id];
+    if (highlightedNodes.has(n.id)) {
+      el.classList.add('highlighted');
+      if (n.id === nodeId) {
+        el.classList.add('selected');
+        const accentColor = n.cluster
+          ? CLUSTERS.find(c => c.id === n.cluster)?.color
+          : '#6366f1';
+        el.querySelector('.node-bg-rect').style.stroke = accentColor;
+      }
+    } else {
+      el.classList.add('dimmed');
+    }
+  });
+
+  edgeElements.forEach((el, idx) => {
+    if (highlightedEdges.has(idx)) {
+      el.classList.add('highlighted');
+    } else {
+      el.classList.add('dimmed');
+    }
+  });
+}
+
+function clearSelection() {
+  selectedNode = null;
+  highlightedNodes.clear();
+  highlightedEdges.clear();
+
+  Object.values(nodeElements).forEach(el => {
+    el.classList.remove('selected', 'highlighted', 'dimmed');
+    el.querySelector('.node-bg-rect').style.stroke = '';
+  });
+
+  edgeElements.forEach(el => {
+    el.classList.remove('highlighted', 'dimmed');
+  });
+}
+
+// ============================================================
+// TOOLTIP
+// ============================================================
+function showNodeTooltip(e, node) {
+  const accentColor = node.cluster
+    ? CLUSTERS.find(c => c.id === node.cluster)?.color
+    : '#6366f1';
+
+  document.getElementById('tooltip-title').textContent = node.name;
+  document.getElementById('tooltip-title').style.color = accentColor;
+  document.getElementById('tooltip-desc').textContent = node.desc;
+  document.getElementById('tooltip-file').textContent = node.file;
+  document.getElementById('tooltip-file').style.display = 'inline-block';
+  document.getElementById('tooltip-edge-info').style.display = 'none';
+  tooltip.classList.add('visible');
+  moveTooltip(e);
+}
+
+function showEdgeTooltip(e, edge) {
+  const style = EDGE_STYLES[edge.type];
+  const fromNode = nodeMap[edge.from];
+  const toNode = nodeMap[edge.to];
+
+  document.getElementById('tooltip-title').textContent =
+    `${fromNode.name} → ${toNode.name}`;
+  document.getElementById('tooltip-title').style.color = style.color;
+  document.getElementById('tooltip-desc').style.display = 'none';
+  document.getElementById('tooltip-file').style.display = 'none';
+  document.getElementById('tooltip-edge-info').style.display = 'block';
+  document.getElementById('tooltip-edge-type').innerHTML =
+    `类型: <span style="color:${style.color}">${EDGE_TYPE_LABELS[edge.type]}</span>`;
+  document.getElementById('tooltip-edge-desc').textContent = edge.desc;
+  tooltip.classList.add('visible');
+  moveTooltip(e);
+}
+
+function moveTooltip(e) {
+  let tx = e.clientX + 16;
+  let ty = e.clientY + 16;
+  if (tx + 320 > window.innerWidth) tx = e.clientX - 336;
+  if (ty + 120 > window.innerHeight) ty = e.clientY - 136;
+  tooltip.style.left = tx + 'px';
+  tooltip.style.top = ty + 'px';
+}
+
+function hideTooltip() {
+  tooltip.classList.remove('visible');
+}
+
+// ============================================================
+// PAN & ZOOM
+// ============================================================
+let isPanning = false;
+let panStart = { x: 0, y: 0 };
+let isSpaceHeld = false;
+
+// Track Space key for Figma-style pan
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && !e.repeat && document.activeElement !== searchInput) {
+    e.preventDefault();
+    isSpaceHeld = true;
+    container.classList.add('space-pan');
+  }
+});
+document.addEventListener('keyup', (e) => {
+  if (e.code === 'Space') {
+    isSpaceHeld = false;
+    container.classList.remove('space-pan');
+    if (isPanning) {
+      isPanning = false;
+      container.classList.remove('panning');
+    }
+  }
+});
+
+container.addEventListener('mousedown', (e) => {
+  // Don't interfere with node clicks (left button on node cards)
+  const isNodeClick = e.target.closest('.node-card');
+
+  // Start panning in these cases:
+  // 1. Middle mouse button (always pan regardless of target)
+  // 2. Space held + left button (Figma-style)
+  // 3. Left button on non-node area (empty canvas)
+  const shouldPan =
+    e.button === 1 || // middle click
+    (e.button === 0 && isSpaceHeld) || // space + left click
+    (e.button === 0 && !isNodeClick); // left click on empty space
+
+  if (shouldPan) {
+    // Prevent default for middle-click (auto-scroll)
+    if (e.button === 1) e.preventDefault();
+
+    isPanning = true;
+    panStart = { x: e.clientX - viewState.x, y: e.clientY - viewState.y };
+    container.classList.add('panning');
+
+    // Clear node selection only when panning from empty space (not space+drag or middle-click)
+    if (!isSpaceHeld && e.button === 0) {
+      clearSelection();
+    }
+  }
+});
+
+window.addEventListener('mousemove', (e) => {
+  if (isPanning) {
+    viewState.x = e.clientX - panStart.x;
+    viewState.y = e.clientY - panStart.y;
+    applyView();
+  }
+});
+
+window.addEventListener('mouseup', () => {
+  isPanning = false;
+  container.classList.remove('panning');
+});
+
+container.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const delta = e.deltaY > 0 ? 0.9 : 1.1;
+  const newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, viewState.scale * delta));
+
+  // Zoom towards mouse position
+  const rect = svg.getBoundingClientRect();
+  const mouseX = e.clientX - rect.left;
+  const mouseY = e.clientY - rect.top;
+
+  const ratio = newScale / viewState.scale;
+  viewState.x = mouseX - (mouseX - viewState.x) * ratio;
+  viewState.y = mouseY - (mouseY - viewState.y) * ratio;
+  viewState.scale = newScale;
+  applyView();
+}, { passive: false });
+
+// Touch support for pan
+let touchStart = null;
+let touchDist = null;
+
+container.addEventListener('touchstart', (e) => {
+  if (e.touches.length === 1) {
+    touchStart = { x: e.touches[0].clientX - viewState.x, y: e.touches[0].clientY - viewState.y };
+  } else if (e.touches.length === 2) {
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    touchDist = Math.sqrt(dx * dx + dy * dy);
+  }
+}, { passive: true });
+
+container.addEventListener('touchmove', (e) => {
+  if (e.touches.length === 1 && touchStart) {
+    viewState.x = e.touches[0].clientX - touchStart.x;
+    viewState.y = e.touches[0].clientY - touchStart.y;
+    applyView();
+  } else if (e.touches.length === 2 && touchDist) {
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    const newDist = Math.sqrt(dx * dx + dy * dy);
+    const ratio = newDist / touchDist;
+    const newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, viewState.scale * ratio));
+    viewState.scale = newScale;
+    touchDist = newDist;
+    applyView();
+  }
+}, { passive: true });
+
+container.addEventListener('touchend', () => {
+  touchStart = null;
+  touchDist = null;
+});
+
+// Click background to deselect
+svg.addEventListener('click', (e) => {
+  if (e.target === svg || e.target.closest('#diagram-container') === container) {
+    clearSelection();
+  }
+});
+
+// ============================================================
+// TOOLBAR FUNCTIONS
+// ============================================================
+function zoomIn() {
+  const newScale = Math.min(MAX_SCALE, viewState.scale * 1.2);
+  const rect = svg.getBoundingClientRect();
+  const cx = rect.width / 2;
+  const cy = rect.height / 2;
+  const ratio = newScale / viewState.scale;
+  viewState.x = cx - (cx - viewState.x) * ratio;
+  viewState.y = cy - (cy - viewState.y) * ratio;
+  viewState.scale = newScale;
+  applyView();
+}
+
+function zoomOut() {
+  const newScale = Math.max(MIN_SCALE, viewState.scale * 0.8);
+  const rect = svg.getBoundingClientRect();
+  const cx = rect.width / 2;
+  const cy = rect.height / 2;
+  const ratio = newScale / viewState.scale;
+  viewState.x = cx - (cx - viewState.x) * ratio;
+  viewState.y = cy - (cy - viewState.y) * ratio;
+  viewState.scale = newScale;
+  applyView();
+}
+
+function resetView() {
+  viewState = { ...defaultView };
+  applyView();
+  clearSelection();
+}
+
+function fitAll() {
+  const rect = svg.getBoundingClientRect();
+  const padding = 80;
+  const contentW = 2200;
+  const contentH = 1450;
+  const scaleX = (rect.width - padding * 2) / contentW;
+  const scaleY = (rect.height - padding * 2) / contentH;
+  viewState.scale = Math.min(scaleX, scaleY, 1.5);
+  viewState.x = (rect.width - contentW * viewState.scale) / 2;
+  viewState.y = (rect.height - contentH * viewState.scale) / 2;
+  applyView();
+}
+
+function toggleLegend() {
+  const legend = document.getElementById('legend');
+  legend.classList.toggle('hidden');
+  document.getElementById('btnToggleLegend').classList.toggle('active');
+}
+
+// ============================================================
+// SEARCH
+// ============================================================
+const searchInput = document.getElementById('searchInput');
+let searchTimeout = null;
+
+searchInput.addEventListener('input', (e) => {
+  clearTimeout(searchTimeout);
+  searchTimeout = setTimeout(() => {
+    performSearch(e.target.value.trim());
+  }, 200);
+});
+
+function performSearch(query) {
+  clearSelection();
+  if (!query) return;
+
+  const lowerQuery = query.toLowerCase();
+  let found = false;
+
+  NODES.forEach(node => {
+    const el = nodeElements[node.id];
+    const match = node.name.toLowerCase().includes(lowerQuery) ||
+                  node.desc.includes(query) ||
+                  node.file.toLowerCase().includes(lowerQuery);
+
+    if (match) {
+      found = true;
+      el.classList.remove('dimmed');
+      el.classList.add('highlighted');
+      const accentColor = node.cluster
+        ? CLUSTERS.find(c => c.id === node.cluster)?.color
+        : '#6366f1';
+      el.querySelector('.node-bg-rect').style.stroke = accentColor;
+
+      // Also highlight connected edges
+      edgeElements.forEach((edgeEl, idx) => {
+        const edge = EDGES[idx];
+        if (edge.from === node.id || edge.to === node.id) {
+          edgeEl.classList.remove('dimmed');
+          edgeEl.classList.add('highlighted');
+        }
+      });
+
+      // Pan to first found node
+      if (!selectedNode) {
+        const rect = svg.getBoundingClientRect();
+        viewState.x = rect.width / 2 - (node.x + node.w / 2) * viewState.scale;
+        viewState.y = rect.height / 2 - (node.y + node.h / 2) * viewState.scale;
+        applyView();
+        selectedNode = 'search'; // prevent re-centering
+      }
+    } else {
+      el.classList.add('dimmed');
+    }
+  });
+
+  if (!found) {
+    // Clear dimming if no match
+    Object.values(nodeElements).forEach(el => el.classList.remove('dimmed', 'highlighted'));
+    edgeElements.forEach(el => el.classList.remove('dimmed', 'highlighted'));
+    selectedNode = null;
+  }
+}
+
+searchInput.addEventListener('blur', () => {
+  if (searchInput.value.trim() === '') {
+    Object.values(nodeElements).forEach(el => el.classList.remove('dimmed', 'highlighted'));
+    edgeElements.forEach(el => el.classList.remove('dimmed', 'highlighted'));
+    selectedNode = null;
+  }
+});
+
+searchInput.addEventListener('focus', () => {
+  searchInput.select();
+});
+
+// ============================================================
+// CLUSTER TOGGLES
+// ============================================================
+const clusterVisibility = {};
+CLUSTERS.forEach(c => clusterVisibility[c.id] = true);
+
+function buildClusterToggles() {
+  const container = document.getElementById('clusterToggles');
+  CLUSTERS.forEach(c => {
+    const btn = document.createElement('div');
+    btn.className = 'cluster-toggle-btn';
+    btn.dataset.clusterId = c.id;
+    btn.innerHTML = `<div class="cluster-dot" style="background:${c.color}"></div>${c.nameZh} ${c.name}`;
+    btn.addEventListener('click', () => toggleCluster(c.id));
+    container.appendChild(btn);
+  });
+}
+
+function toggleCluster(clusterId) {
+  clusterVisibility[clusterId] = !clusterVisibility[clusterId];
+  const visible = clusterVisibility[clusterId];
+
+  // Toggle cluster background
+  const bgEl = document.getElementById(`cluster-bg-${clusterId}`);
+  if (bgEl) bgEl.style.opacity = visible ? '' : '0';
+
+  // Toggle nodes in cluster
+  NODES.forEach(n => {
+    if (n.cluster === clusterId) {
+      nodeElements[n.id].style.opacity = visible ? '' : '0';
+      nodeElements[n.id].style.pointerEvents = visible ? '' : 'none';
+    }
+  });
+
+  // Toggle button style
+  const btn = document.querySelector(`.cluster-toggle-btn[data-cluster-id="${clusterId}"]`);
+  if (btn) btn.classList.toggle('inactive', !visible);
+}
+
+// ============================================================
+// KEYBOARD SHORTCUTS
+// ============================================================
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    clearSelection();
+    searchInput.value = '';
+    searchInput.blur();
+    Object.values(nodeElements).forEach(el => el.classList.remove('dimmed', 'highlighted'));
+    edgeElements.forEach(el => el.classList.remove('dimmed', 'highlighted'));
+    selectedNode = null;
+  }
+  if (e.key === '/' && document.activeElement !== searchInput) {
+    e.preventDefault();
+    searchInput.focus();
+  }
+  if (e.key === '+' || e.key === '=') {
+    e.preventDefault();
+    zoomIn();
+  }
+  if (e.key === '-') {
+    e.preventDefault();
+    zoomOut();
+  }
+  if (e.key === '0') {
+    e.preventDefault();
+    resetView();
+  }
+});
+
+// ============================================================
+// INITIALIZATION
+// ============================================================
+function init() {
+  renderClusters();
+  renderEdges();
+  renderNodes();
+  buildClusterToggles();
+  applyView();
+
+  // Initial fit after a small delay to ensure layout is ready
+  setTimeout(fitAll, 100);
+}
+
+init();
+</script>
+</body>
+</html>

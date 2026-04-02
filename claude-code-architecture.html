@@ -1,0 +1,1914 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Claude Code 源码架构全景图</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   DESIGN TOKENS
+   ============================================================ */
+:root {
+  /* Background palette */
+  --bg-deep: #060a14;
+  --bg-primary: #0a0e1a;
+  --bg-surface: #0f1525;
+  --bg-elevated: #151d30;
+  --bg-card: #1a2340;
+  --bg-hover: #1e2a4a;
+
+  /* Text palette */
+  --text-primary: #e8ecf4;
+  --text-secondary: #8b95a8;
+  --text-muted: #555f73;
+  --text-bright: #ffffff;
+
+  /* Layer accent colors */
+  --c-entry: #e8734a;
+  --c-interaction: #d4a24e;
+  --c-command: #4ecb71;
+  --c-tool: #2ec4c4;
+  --c-execution: #3a8eff;
+  --c-memory: #a06cd5;
+  --c-extension: #e05b8c;
+  --c-remote: #28b5a1;
+
+  /* Cross-cutting */
+  --c-permission: #ff6b6b;
+  --c-prompt: #ffa726;
+  --c-agent: #42a5f5;
+  --c-feature: #78909c;
+
+  /* Flow lines */
+  --flow-primary: #2ec4c4;
+  --flow-highlight: #e8734a;
+
+  /* Borders & effects */
+  --border-subtle: rgba(255,255,255,0.06);
+  --border-default: rgba(255,255,255,0.10);
+  --border-accent: rgba(255,255,255,0.15);
+  --glow-soft: 0 0 20px rgba(232,115,74,0.08);
+  --glow-medium: 0 0 40px rgba(232,115,74,0.12);
+
+  /* Spacing */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+  --sp-12: 48px;
+
+  /* Radii */
+  --r-sm: 4px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+
+  /* Transitions */
+  --t-fast: 150ms ease;
+  --t-default: 250ms ease;
+  --t-slow: 400ms cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Typography */
+  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+  --font-sans: 'Outfit', 'Segoe UI', sans-serif;
+}
+
+/* ============================================================
+   RESET & BASE
+   ============================================================ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html {
+  font-size: 14px;
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: var(--bg-deep);
+  color: var(--text-primary);
+  line-height: 1.6;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ============================================================
+   BACKGROUND ATMOSPHERE
+   ============================================================ */
+body::before {
+  content: '';
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background:
+    radial-gradient(ellipse 80% 60% at 20% 10%, rgba(232,115,74,0.04) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 50% at 80% 80%, rgba(46,196,196,0.03) 0%, transparent 60%),
+    radial-gradient(ellipse 50% 40% at 50% 50%, rgba(58,142,255,0.02) 0%, transparent 60%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Noise texture overlay */
+body::after {
+  content: '';
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  opacity: 0.015;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 200px 200px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ============================================================
+   LAYOUT CONTAINER
+   ============================================================ */
+.app {
+  position: relative;
+  z-index: 1;
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: var(--sp-8) var(--sp-8) var(--sp-12);
+}
+
+/* ============================================================
+   HEADER
+   ============================================================ */
+.header {
+  text-align: center;
+  margin-bottom: var(--sp-10);
+  padding-bottom: var(--sp-8);
+  border-bottom: 1px solid var(--border-subtle);
+  position: relative;
+}
+
+.header::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 200px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--c-entry), transparent);
+}
+
+.header-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-4);
+  border: 1px solid var(--border-accent);
+  border-radius: 100px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-bottom: var(--sp-4);
+  background: var(--bg-surface);
+}
+
+.header-badge .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--c-entry);
+  animation: pulse-dot 2s ease-in-out infinite;
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(232,115,74,0.4); }
+  50% { opacity: 0.7; box-shadow: 0 0 0 6px rgba(232,115,74,0); }
+}
+
+.header h1 {
+  font-family: var(--font-sans);
+  font-size: 2.6rem;
+  font-weight: 800;
+  color: var(--text-bright);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  margin-bottom: var(--sp-3);
+}
+
+.header h1 .accent {
+  background: linear-gradient(135deg, var(--c-entry) 0%, #f0925a 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.header-sub {
+  font-size: 0.95rem;
+  color: var(--text-secondary);
+  font-weight: 300;
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+/* ============================================================
+   CONTROLS BAR
+   ============================================================ */
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-8);
+  flex-wrap: wrap;
+}
+
+.view-toggle {
+  display: flex;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-lg);
+  padding: 3px;
+  gap: 2px;
+}
+
+.view-toggle button {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 500;
+  padding: var(--sp-2) var(--sp-5);
+  border: none;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all var(--t-fast);
+  white-space: nowrap;
+}
+
+.view-toggle button:hover {
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+}
+
+.view-toggle button.active {
+  background: var(--c-entry);
+  color: #fff;
+  box-shadow: 0 2px 12px rgba(232,115,74,0.3);
+}
+
+.control-btn {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  padding: var(--sp-2) var(--sp-4);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all var(--t-fast);
+  white-space: nowrap;
+}
+
+.control-btn:hover {
+  border-color: var(--border-accent);
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+}
+
+.control-btn.active {
+  border-color: var(--c-tool);
+  color: var(--c-tool);
+}
+
+/* ============================================================
+   STATS BAR
+   ============================================================ */
+.stats-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-8);
+  padding: var(--sp-5);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-lg);
+}
+
+.stat-item {
+  text-align: center;
+  padding: var(--sp-2) var(--sp-3);
+  border-right: 1px solid var(--border-subtle);
+}
+
+.stat-item:last-child { border-right: none; }
+
+.stat-value {
+  font-family: var(--font-mono);
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: var(--text-bright);
+  line-height: 1.2;
+}
+
+.stat-value .unit {
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--text-muted);
+  margin-left: 2px;
+}
+
+.stat-label {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-top: 2px;
+}
+
+/* ============================================================
+   MAIN ARCHITECTURE GRID
+   ============================================================ */
+.arch-container {
+  display: grid;
+  grid-template-columns: 1fr 300px;
+  gap: var(--sp-6);
+  align-items: start;
+}
+
+@media (max-width: 1200px) {
+  .arch-container {
+    grid-template-columns: 1fr;
+  }
+  .crosscut-panel { order: -1; }
+}
+
+/* ============================================================
+   LAYERS COLUMN
+   ============================================================ */
+.layers-column {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  position: relative;
+}
+
+/* Vertical flow spine */
+.layers-column::before {
+  content: '';
+  position: absolute;
+  left: 28px;
+  top: 30px;
+  bottom: 30px;
+  width: 2px;
+  background: linear-gradient(
+    to bottom,
+    var(--c-entry) 0%,
+    var(--c-interaction) 14%,
+    var(--c-command) 28%,
+    var(--c-tool) 42%,
+    var(--c-execution) 56%,
+    var(--c-memory) 70%,
+    var(--c-extension) 84%,
+    var(--c-remote) 100%
+  );
+  opacity: 0.3;
+  z-index: 0;
+}
+
+/* Animated flow dots along the spine */
+.layers-column::after {
+  content: '';
+  position: absolute;
+  left: 24px;
+  top: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--c-entry);
+  box-shadow: 0 0 12px var(--c-entry), 0 0 24px rgba(232,115,74,0.3);
+  z-index: 1;
+  animation: flow-down 8s ease-in-out infinite;
+}
+
+@keyframes flow-down {
+  0% { top: 30px; opacity: 1; background: var(--c-entry); box-shadow: 0 0 12px var(--c-entry), 0 0 24px rgba(232,115,74,0.3); }
+  12% { background: var(--c-interaction); box-shadow: 0 0 12px var(--c-interaction); }
+  25% { background: var(--c-command); box-shadow: 0 0 12px var(--c-command); }
+  37% { background: var(--c-tool); box-shadow: 0 0 12px var(--c-tool); }
+  50% { background: var(--c-execution); box-shadow: 0 0 12px var(--c-execution); }
+  62% { background: var(--c-memory); box-shadow: 0 0 12px var(--c-memory); }
+  75% { background: var(--c-extension); box-shadow: 0 0 12px var(--c-extension); }
+  87% { background: var(--c-remote); box-shadow: 0 0 12px var(--c-remote); }
+  95% { opacity: 0.3; }
+  100% { top: calc(100% - 30px); opacity: 0; }
+}
+
+/* ============================================================
+   LAYER CARD
+   ============================================================ */
+.layer {
+  position: relative;
+  z-index: 1;
+  padding: var(--sp-5) var(--sp-5) var(--sp-5) 64px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  transition: all var(--t-default);
+  cursor: pointer;
+}
+
+.layer:first-child { border-radius: var(--r-xl) var(--r-xl) 0 0; }
+.layer:last-child { border-radius: 0 0 var(--r-xl) var(--r-xl); }
+.layer:not(:last-child) { border-bottom: none; }
+
+.layer:hover {
+  background: var(--bg-elevated);
+  border-color: var(--border-default);
+}
+
+.layer.expanded {
+  background: var(--bg-elevated);
+  border-color: var(--border-accent);
+  box-shadow: var(--glow-soft);
+}
+
+/* Layer number indicator */
+.layer-num {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #fff;
+  z-index: 2;
+  transition: all var(--t-default);
+}
+
+.layer:hover .layer-num {
+  transform: translateY(-50%) scale(1.15);
+}
+
+/* Layer header */
+.layer-header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-3);
+}
+
+.layer-id {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin-bottom: 2px;
+}
+
+.layer-title {
+  font-family: var(--font-sans);
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text-bright);
+  line-height: 1.3;
+}
+
+.layer-title .zh {
+  color: var(--text-secondary);
+  font-weight: 400;
+  font-size: 0.9rem;
+  margin-left: var(--sp-2);
+}
+
+.layer-desc {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+  max-width: 500px;
+}
+
+/* Expand indicator */
+.layer-expand {
+  margin-left: auto;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-sm);
+  color: var(--text-muted);
+  transition: all var(--t-fast);
+  margin-top: 2px;
+}
+
+.layer-expand svg {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--t-default);
+}
+
+.layer.expanded .layer-expand svg {
+  transform: rotate(180deg);
+}
+
+.layer:hover .layer-expand {
+  color: var(--text-secondary);
+  background: var(--bg-card);
+}
+
+/* ============================================================
+   MODULE TAGS (collapsed view)
+   ============================================================ */
+.layer-modules-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.module-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: 100px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  transition: all var(--t-fast);
+}
+
+.module-tag .file-icon {
+  font-size: 0.6rem;
+  opacity: 0.6;
+}
+
+.layer:hover .module-tag {
+  border-color: var(--border-default);
+  color: var(--text-primary);
+}
+
+/* ============================================================
+   EXPANDED DETAILS
+   ============================================================ */
+.layer-details {
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.5s cubic-bezier(0.4, 0, 0.2, 1),
+              opacity var(--t-default),
+              margin var(--t-default);
+  opacity: 0;
+  margin-top: 0;
+}
+
+.layer.expanded .layer-details {
+  max-height: 800px;
+  opacity: 1;
+  margin-top: var(--sp-4);
+}
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--sp-3);
+}
+
+.detail-card {
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  transition: all var(--t-fast);
+}
+
+.detail-card:hover {
+  border-color: var(--border-accent);
+  background: var(--bg-card);
+}
+
+.detail-card-name {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-bright);
+  margin-bottom: 3px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.detail-card-name .type-badge {
+  font-size: 0.55rem;
+  font-weight: 500;
+  padding: 1px 5px;
+  border-radius: 3px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.type-file { background: rgba(46,196,196,0.15); color: var(--c-tool); }
+.type-dir { background: rgba(224,91,140,0.15); color: var(--c-extension); }
+.type-sys { background: rgba(232,115,74,0.15); color: var(--c-entry); }
+
+.detail-card-desc {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+/* Feature gates list */
+.feature-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+
+.feature-tag {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: var(--r-sm);
+  background: rgba(120,144,156,0.12);
+  color: var(--c-feature);
+  border: 1px solid rgba(120,144,156,0.2);
+}
+
+/* Tool grid (special styling for Layer 4) */
+.tool-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--sp-2);
+}
+
+.tool-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  transition: all var(--t-fast);
+}
+
+.tool-chip:hover {
+  border-color: var(--c-tool);
+  color: var(--c-tool);
+  background: rgba(46,196,196,0.05);
+}
+
+.tool-chip::before {
+  content: '';
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--c-tool);
+  opacity: 0.6;
+  flex-shrink: 0;
+}
+
+/* ============================================================
+   CROSS-CUTTING PANEL
+   ============================================================ */
+.crosscut-panel {
+  position: sticky;
+  top: var(--sp-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.crosscut-section {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  transition: all var(--t-default);
+}
+
+.crosscut-section:hover {
+  border-color: var(--border-default);
+}
+
+.crosscut-header {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: background var(--t-fast);
+}
+
+.crosscut-header:hover {
+  background: var(--bg-elevated);
+}
+
+.crosscut-icon {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-md);
+  font-size: 0.85rem;
+  flex-shrink: 0;
+}
+
+.crosscut-title {
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-bright);
+}
+
+.crosscut-title .zh {
+  color: var(--text-muted);
+  font-weight: 400;
+  font-size: 0.78rem;
+  margin-left: 6px;
+}
+
+.crosscut-body {
+  padding: var(--sp-3) var(--sp-4);
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.crosscut-item {
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.crosscut-item:last-child { border-bottom: none; }
+
+.crosscut-item-label {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 2px;
+}
+
+.crosscut-item-desc {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.crosscut-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  margin-top: var(--sp-2);
+}
+
+.cc-chip {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+}
+
+/* ============================================================
+   LEGEND
+   ============================================================ */
+.legend {
+  margin-top: var(--sp-8);
+  padding: var(--sp-5);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-lg);
+}
+
+.legend-title {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin-bottom: var(--sp-4);
+}
+
+.legend-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--sp-2) var(--sp-5);
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--r-sm);
+  flex-shrink: 0;
+}
+
+.legend-line {
+  width: 24px;
+  height: 2px;
+  flex-shrink: 0;
+  border-radius: 1px;
+}
+
+/* ============================================================
+   CALL CHAIN VIEW
+   ============================================================ */
+.callchain-view {
+  display: none;
+  flex-direction: column;
+  gap: 0;
+}
+
+.callchain-view.active {
+  display: flex;
+}
+
+.arch-view.active {
+  display: flex;
+  flex-direction: column;
+}
+
+.arch-view:not(.active),
+.callchain-view:not(.active) {
+  display: none;
+}
+
+/* Call chain step */
+.chain-step {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-4);
+  padding: var(--sp-4) var(--sp-5);
+  background: var(--bg-surface);
+  border-left: 3px solid var(--border-subtle);
+  position: relative;
+  transition: all var(--t-fast);
+}
+
+.chain-step:hover {
+  background: var(--bg-elevated);
+  border-left-color: var(--c-entry);
+}
+
+.chain-step:first-child {
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+}
+
+.chain-step:last-child {
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+}
+
+.chain-indent-1 { padding-left: var(--sp-10); border-left-color: var(--c-entry); }
+.chain-indent-2 { padding-left: calc(var(--sp-10) + var(--sp-6)); border-left-color: var(--c-interaction); }
+.chain-indent-3 { padding-left: calc(var(--sp-10) + var(--sp-12)); border-left-color: var(--c-command); }
+.chain-indent-4 { padding-left: calc(var(--sp-10) + 144px); border-left-color: var(--c-tool); }
+.chain-indent-5 { padding-left: calc(var(--sp-10) + 180px); border-left-color: var(--c-execution); }
+.chain-indent-6 { padding-left: calc(var(--sp-10) + 216px); border-left-color: var(--c-memory); }
+
+.chain-connector {
+  position: absolute;
+  left: 0;
+  top: -1px;
+  width: 100%;
+  height: 2px;
+  background: var(--border-subtle);
+}
+
+.chain-step-label {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding-top: 2px;
+}
+
+.chain-step-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.chain-step-name {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-bright);
+  margin-bottom: 2px;
+}
+
+.chain-step-desc {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.chain-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 0;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+}
+
+.chain-arrow svg {
+  width: 12px;
+  height: 12px;
+  animation: bounce-down 1.5s ease-in-out infinite;
+}
+
+@keyframes bounce-down {
+  0%, 100% { transform: translateY(0); opacity: 0.4; }
+  50% { transform: translateY(3px); opacity: 1; }
+}
+
+/* ============================================================
+   LAYER COLORS
+   ============================================================ */
+.layer--1 { --lc: var(--c-entry); }
+.layer--2 { --lc: var(--c-interaction); }
+.layer--3 { --lc: var(--c-command); }
+.layer--4 { --lc: var(--c-tool); }
+.layer--5 { --lc: var(--c-execution); }
+.layer--6 { --lc: var(--c-memory); }
+.layer--7 { --lc: var(--c-extension); }
+.layer--8 { --lc: var(--c-remote); }
+
+.layer-num {
+  background: var(--lc);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--lc) 40%, transparent);
+}
+
+.layer:hover .layer-id { color: var(--lc); }
+
+.layer.expanded {
+  border-left-color: color-mix(in srgb, var(--lc) 50%, transparent);
+}
+
+.layer-modules-preview .module-tag {
+  border-color: color-mix(in srgb, var(--lc) 20%, transparent);
+}
+
+/* ============================================================
+   FLOW LINES (decorative connectors between layers)
+   ============================================================ */
+.flow-connectors {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ============================================================
+   ANIMATIONS
+   ============================================================ */
+@keyframes fade-in-up {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.layer {
+  animation: fade-in-up 0.5s ease backwards;
+}
+.layer--1 { animation-delay: 0.05s; }
+.layer--2 { animation-delay: 0.1s; }
+.layer--3 { animation-delay: 0.15s; }
+.layer--4 { animation-delay: 0.2s; }
+.layer--5 { animation-delay: 0.25s; }
+.layer--6 { animation-delay: 0.3s; }
+.layer--7 { animation-delay: 0.35s; }
+.layer--8 { animation-delay: 0.4s; }
+
+.crosscut-section {
+  animation: fade-in-up 0.5s ease backwards;
+}
+.crosscut-section:nth-child(1) { animation-delay: 0.15s; }
+.crosscut-section:nth-child(2) { animation-delay: 0.2s; }
+.crosscut-section:nth-child(3) { animation-delay: 0.25s; }
+.crosscut-section:nth-child(4) { animation-delay: 0.3s; }
+
+/* ============================================================
+   CALLOUT FOR CROSS-CUTTING OVERLAY
+   ============================================================ */
+.crosscut-overlay-indicator {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-4);
+  background: rgba(255,107,107,0.06);
+  border: 1px dashed rgba(255,107,107,0.25);
+  border-radius: var(--r-md);
+  margin-top: var(--sp-3);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--c-permission);
+}
+
+.crosscut-overlay-indicator .arrow-lr {
+  font-size: 0.6rem;
+  opacity: 0.6;
+}
+
+/* ============================================================
+   SCROLLBAR
+   ============================================================ */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--bg-card);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-accent);
+}
+
+/* ============================================================
+   RESPONSIVE
+   ============================================================ */
+@media (max-width: 768px) {
+  html { font-size: 13px; }
+  .app { padding: var(--sp-4); }
+  .header h1 { font-size: 1.8rem; }
+  .arch-container { grid-template-columns: 1fr; }
+  .layers-column::before { left: 18px; }
+  .layer { padding-left: 48px; }
+  .layer-num { left: 8px; width: 24px; height: 24px; font-size: 0.6rem; }
+  .detail-grid { grid-template-columns: 1fr; }
+  .stats-bar { grid-template-columns: repeat(2, 1fr); }
+  .chain-indent-2,
+  .chain-indent-3,
+  .chain-indent-4,
+  .chain-indent-5,
+  .chain-indent-6 { padding-left: var(--sp-8); }
+}
+
+/* ============================================================
+   PRINT
+   ============================================================ */
+@media print {
+  body { background: #fff; color: #000; }
+  .layer { background: #f5f5f5; border-color: #ddd; break-inside: avoid; }
+  .controls { display: none; }
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- ============================================================
+       HEADER
+       ============================================================ -->
+  <header class="header">
+    <div class="header-badge">
+      <span class="dot"></span>
+      <span>Source Architecture Analysis</span>
+    </div>
+    <h1>Claude Code <span class="accent">Architecture</span></h1>
+    <p class="header-sub">8 层架构 / 22+ 工具 / 4 扩展系统 / 512K 行 TypeScript 源码 -- 完整架构全景</p>
+  </header>
+
+  <!-- ============================================================
+       STATS BAR
+       ============================================================ -->
+  <div class="stats-bar">
+    <div class="stat-item">
+      <div class="stat-value">1902<span class="unit">files</span></div>
+      <div class="stat-label">源文件总数</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-value">~512K<span class="unit">loc</span></div>
+      <div class="stat-label">TypeScript/TSX 代码</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-value">22<span class="unit">+</span></div>
+      <div class="stat-label">内置工具</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-value">8<span class="unit">layers</span></div>
+      <div class="stat-label">架构层次</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-value">4<span class="unit">systems</span></div>
+      <div class="stat-label">扩展体系</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-value">5<span class="unit">modes</span></div>
+      <div class="stat-label">权限模式</div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       CONTROLS
+       ============================================================ -->
+  <div class="controls">
+    <div class="view-toggle">
+      <button class="active" data-view="arch" onclick="switchView('arch')">Architecture</button>
+      <button data-view="chain" onclick="switchView('chain')">Call Chain</button>
+    </div>
+    <button class="control-btn" onclick="toggleAllLayers()">Expand All</button>
+    <button class="control-btn" onclick="collapseAllLayers()">Collapse All</button>
+  </div>
+
+  <!-- ============================================================
+       ARCH VIEW
+       ============================================================ -->
+  <div class="arch-view active">
+    <div class="arch-container">
+      <!-- LEFT: Layers -->
+      <div class="layers-column">
+
+        <!-- Layer 1: Entry -->
+        <div class="layer layer--1" onclick="toggleLayer(this)">
+          <div class="layer-num">1</div>
+          <div class="layer-header">
+            <div>
+              <div class="layer-id">Entry Layer</div>
+              <div class="layer-title">入口层 <span class="zh">Entry Layer</span></div>
+              <div class="layer-desc">全局启动入口、特性门控、模式路由</div>
+            </div>
+            <div class="layer-expand">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+          </div>
+          <div class="layer-modules-preview">
+            <span class="module-tag"><span class="file-icon">TS</span> main.tsx</span>
+            <span class="module-tag"><span class="file-icon">FG</span> Feature Gates</span>
+            <span class="module-tag"><span class="file-icon">RT</span> Mode Router</span>
+            <span class="module-tag"><span class="file-icon">SE</span> Side Effects</span>
+          </div>
+          <div class="layer-details">
+            <div class="detail-grid">
+              <div class="detail-card">
+                <div class="detail-card-name">main.tsx <span class="type-badge type-file">file</span></div>
+                <div class="detail-card-desc">全局入口点，启动编排器，负责初始化各子系统并路由到对应模式</div>
+              </div>
+              <div class="detail-card">
+                <div class="detail-card-name">Early Side Effects <span class="type-badge type-sys">system</span></div>
+                <div class="detail-card-desc">profileCheckpoint / MDM raw read / keychain prefetch -- 启动前预加载</div>
+              </div>
+              <div class="detail-card">
+                <div class="detail-card-name">Mode Router <span class="type-badge type-sys">system</span></div>
+                <div class="detail-card-desc">根据特性门控路由到 REPL / Remote / Assistant / Bridge 模式</div>
+              </div>
+            </div>
+            <div class="feature-list">
+              <span class="feature-tag">COORDINATOR_MODE</span>
+              <span class="feature-tag">KAIROS</span>
+              <span class="feature-tag">DIRECT_CONNECT</span>
+              <span class="feature-tag">SSH_REMOTE</span>
+              <span class="feature-tag">BRIDGE_MODE</span>
+              <span class="feature-tag">UDS_INBOX</span>
+              <span class="feature-tag">TRANSCRIPT_CLASSIFIER</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Layer 2: Interaction -->
+        <div class="layer layer--2" onclick="toggleLayer(this)">
+          <div class="layer-num">2</div>
+          <div class="layer-header">
+            <div>
+              <div class="layer-id">Interaction Layer</div>
+              <div class="layer-title">交互层 <span class="zh">Interaction Layer</span></div>
+              <div class="layer-desc">顶层组件包装、消息渲染、键盘事件、全局状态管理</div>
+            </div>
+            <div class="layer-expand">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+          </div>
+          <div class="layer-modules-preview">
+            <span class="module-tag"><span class="file-icon">TSX</span> App.tsx</span>
+            <span class="module-tag"><span class="file-icon">TSX</span> REPL.tsx</span>
+            <span class="module-tag"><span class="file-icon">TS</span> AppStateStore.ts</span>
+            <span class="module-tag"><span class="file-icon">PR</span> Providers</span>
+          </div>
+          <div class="layer-details">
+            <div class="detail-grid">
+              <div class="detail-card">
+                <div class="detail-card-name">App.tsx <span class="type-badge type-file">file</span></div>
+                <div class="detail-card-desc">顶层包装器，提供 FpsMetricsProvider + StatsProvider + AppStateProvider</div>
+              </div>
+              <div class="detail-card">
+                <div class="detail-card-name">REPL.tsx <span class="type-badge type-file">file</span></div>
+                <div class="detail-card-desc">主交互屏幕：消息列表、用户输入、键盘事件、对话框管理</div>
+              </div>
+              <div class="detail-card">
+                <div class="detail-card-name">AppStateStore.ts <span class="type-badge type-file">file</span></div>
+                <div class="detail-card-desc">全局状态：session, permissions, remote, MCP, plugins, tasks, todos</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Layer 3: Command -->
+        <div class="layer layer--3" onclick="toggleLayer(this)">
+          <div class="layer-num">3</div>
+          <div class="layer-header">
+            <div>
+              <div class="layer-id">Command Layer</div>
+              <div class="layer-title">命令层 <span class="zh">Command Layer</span></div>
+              <div class="layer-desc">统一斜杠命令注册/过滤，prompt / local / local-jsx 三种类型</div>
+            </div>
+            <div class="layer-expand">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+          </div>
+          <div class="layer-modules-preview">
+            <span class="module-tag"><span class="file-icon">TS</span> commands.ts</span>
+            <span class="module-tag">/help</span>
+            <span class="module-tag">/login</span>
+            <span class="module-tag">/config</span>
+            <span class="module-tag">/doctor</span>
+            <span class="module-tag">/plugin</span>
+            <span class="module-tag">/mcp</span>
+            <span class="module-tag">/model</span>
+          </div>
+          <div class="layer-details">
+            <div class="detail-grid">
+              <div class="detail-card">
+                <div class="detail-card-name">commands.ts <span class="type-badge type-file">file</span></div>
+                <div class="detail-card-desc">统一斜杠命令注册表 &amp; 过滤器，定义三种命令类型</div>
+              </div>
+              <div class="detail-card">
+                <div class="detail-card-name">prompt commands <span class="type-badge type-sys">type</span></div>
+                <div class="detail-card-desc">以提示词形式注入到 LLM 的命令，如 /help, /session</div>
+              </div>
+              <div class="detail-card">
+                <div class="detail-card-name">local commands <span class="type-badge type-sys">type</span></div>
+                <div class="detail-card-desc">本地执行的命令，如 /login, /config, /doctor</div>
+              </div>
+              <div class="detail-card">
+                <div class="detail-card-name">local-jsx commands <span class="type-badge type-sys">type</span></div>
+                <div class="detail-card-desc">本地渲染 JSX 的命令，如 /tasks, /permissions</div>
+              </div>
+            </div>
+            <div class="feature-list" style="margin-top: var(--sp-3);">
+              <span class="feature-tag">/help</span>
+              <span class="feature-tag">/login</span>
+              <span class="feature-tag">/config</span>
+              <span class="feature-tag">/doctor</span>
+              <span class="feature-tag">/plugin</span>
+              <span class="feature-tag">/mcp</span>
+              <span class="feature-tag">/tasks</span>
+              <span class="feature-tag">/permissions</span>
+              <span class="feature-tag">/session</span>
+              <span class="feature-tag">/model</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Layer 4: Tool -->
+        <div class="layer layer--4" onclick="toggleLayer(this)">
+          <div class="layer-num">4</div>
+          <div class="layer-header">
+            <div>
+              <div class="layer-id">Tool Layer</div>
+              <div class="layer-title">工具层 <span class="zh">Tool Layer</span></div>
+              <div class="layer-desc">工具注册表、特性门控、平台检测，22+ 内置工具</div>
+            </div>
+            <div class="layer-expand">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+          </div>
+          <div class="layer-modules-preview">
+            <span class="module-tag"><span class="file-icon">TS</span> tools.ts</span>
+            <span class="module-tag"><span class="file-icon">TS</span> Tool.ts</span>
+            <span class="module-tag">22+ tools</span>
+          </div>
+          <div class="layer-details">
+            <div class="detail-grid">
+              <div class="detail-card">
+                <div class="detail-card-name">tools.ts <span class="type-badge type-file">file</span></div>
+                <div class="detail-card-desc">工具注册表，含特性门控 &amp; 平台检查，决定工具可见性</div>
+              </div>
+              <div class="detail-card">
+                <div class="detail-card-name">Tool.ts <span class="type-badge type-file">file</span></div>
+                <div class="detail-card-desc">核心类型定义：ToolUseContext, ToolPermissionContext, ToolResult</div>
+              </div>
+            </div>
+            <div style="margin-top: var(--sp-3);">
+              <div style="font-family: var(--font-mono); font-size: 0.68rem; color: var(--text-muted); margin-bottom: var(--sp-2); text-transform: uppercase; letter-spacing: 0.08em;">All Registered Tools</div>
+              <div class="tool-grid">
+                <div class="tool-chip">BashTool</div>
+                <div class="tool-chip">FileReadTool</div>
+                <div class="tool-chip">FileEditTool</div>
+                <div class="tool-chip">FileWriteTool</div>
+                <div class="tool-chip">GlobTool</div>
+                <div class="tool-chip">GrepTool</div>
+                <div class="tool-chip">WebFetchTool</div>
+                <div class="tool-chip">WebSearchTool</div>
+                <div class="tool-chip">TodoWriteTool</div>
+                <div class="tool-chip">AskUserQuestionTool</div>
+                <div class="tool-chip">SkillTool</div>
+                <div class="tool-chip">MCPTool</div>
+                <div class="tool-chip">LSPTool</div>
+                <div class="tool-chip">AgentTool</div>
+                <div class="tool-chip">TaskCreateTool</div>
+                <div class="tool-chip">TaskGetTool</div>
+                <div class="tool-chip">TaskUpdateTool</div>
+                <div class="tool-chip">TaskListTool</div>
+                <div class="tool-chip">NotebookReadTool</div>
+                <div class="tool-chip">NotebookEditTool</div>
+                <div class="tool-chip">MemoryTool</div>
+                <div class="tool-chip">PlanModeTool</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Layer 5: Execution -->
+        <div class="layer layer--5" onclick="toggleLayer(this)">
+          <div class="layer-num">5</div>
+          <div class="layer-header">
+            <div>
+              <div class="layer-id">Execution Layer</div>
+              <div class="layer-title">执行层 <span class="zh">Execution Layer</span></div>
+              <div class="layer-desc">会话执行核心：消息循环、上下文组装、模型调用、工具调度</div>
+            </div>
+            <div class="layer-expand">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+          </div>
+          <div class="layer-modules-preview">
+            <span class="module-tag"><span class="file-icon">TS</span> QueryEngine.ts</span>
+            <span class="module-tag"><span class="file-icon">DIR</span> query/</span>
+            <span class="module-tag">Submit Flow</span>
+            <span class="module-tag">Loop Pipeline</span>
+          </div>
+          <div class="layer-details">
+            <div class="detail-grid">
+              <div class="detail-card">
+                <div class="detail-card-name">QueryEngine.ts <span class="type-badge type-file">file</span></div>
+                <div class="detail-card-desc">会话执行核心：消息循环、上下文组装、模型调用、工具分发</div>
+              </div>
+              <div class="detail-card">
+                <div class="detail-card-name">query/ <span class="type-badge type-dir">dir</span></div>
+                <div class="detail-card-desc">Token 预算、停止钩子、配置、依赖注入</div>
+              </div>
+              <div class="detail-card">
+                <div class="detail-card-name">Submit Flow <span class="type-badge type-sys">pipeline</span></div>
+                <div class="detail-card-desc">getSystemContext() &rarr; getUserContext() &rarr; buildEffectiveSystemPrompt() &rarr; query &rarr; model &rarr; tool calls &rarr; loop</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Layer 6: Context & Memory -->
+        <div class="layer layer--6" onclick="toggleLayer(this)">
+          <div class="layer-num">6</div>
+          <div class="layer-header">
+            <div>
+              <div class="layer-id">Context & Memory Layer</div>
+              <div class="layer-title">上下文与记忆 <span class="zh">Context & Memory</span></div>
+              <div class="layer-desc">系统/用户上下文、CLAUDE.md 发现、4 层压缩、会话/Agent 记忆</div>
+            </div>
+            <div class="layer-expand">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+          </div>
+          <div class="layer-modules-preview">
+            <span class="module-tag"><span class="file-icon">TS</span> context.ts</span>
+            <span class="module-tag"><span class="file-icon">DIR</span> compact/</span>
+            <span class="module-tag"><span class="file-icon">DIR</span> memdir/</span>
+            <span class="module-tag">Session Memory</span>
+            <span class="module-tag">Agent Memory</span>
+            <span class="module-tag">CLAUDE.md</span>
+          </div>
+          <div class="layer-details">
+            <div class="detail-grid">
+              <div class="detail-card">
+                <div class="detail-card-name">context.ts <span class="type-badge type-file">file</span></div>
+                <div class="detail-card-desc">getSystemContext() + getUserContext() -- 组装完整对话上下文</div>
+              </div>
+              <div class="detail-card">
+                <div class="detail-card-name">compact/ <span class="type-badge type-dir">dir</span></div>
+                <div class="detail-card-desc">4 层压缩策略：auto compact, microcompact, session memory compact, post-compact cleanup</div>
+              </div>
+              <div class="detail-card">
+                <div class="detail-card-name">memdir/ <span class="type-badge type-dir">dir</span></div>
+                <div class="detail-card-desc">记忆目录扫描、Agent 记忆、团队记忆同步</div>
+              </div>
+              <div class="detail-card">
+                <div class="detail-card-name">CLAUDE.md <span class="type-badge type-sys">discovery</span></div>
+                <div class="detail-card-desc">层级发现：managed &rarr; user &rarr; project &rarr; local</div>
+              </div>
+            </div>
+            <div class="crosscut-overlay-indicator">
+              <span class="arrow-lr">&harr;</span>
+              跨层影响: 压缩策略直接影响 Token 预算 &amp; 模型上下文窗口
+            </div>
+          </div>
+        </div>
+
+        <!-- Layer 7: Extension -->
+        <div class="layer layer--7" onclick="toggleLayer(this)">
+          <div class="layer-num">7</div>
+          <div class="layer-header">
+            <div>
+              <div class="layer-id">Extension Layer</div>
+              <div class="layer-title">扩展层 <span class="zh">Extension Layer</span></div>
+              <div class="layer-desc">Skills / Plugins / MCP / LSP 四大扩展体系</div>
+            </div>
+            <div class="layer-expand">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+          </div>
+          <div class="layer-modules-preview">
+            <span class="module-tag"><span class="file-icon">DIR</span> skills/</span>
+            <span class="module-tag"><span class="file-icon">DIR</span> plugins/</span>
+            <span class="module-tag"><span class="file-icon">DIR</span> mcp/</span>
+            <span class="module-tag"><span class="file-icon">DIR</span> lsp/</span>
+          </div>
+          <div class="layer-details">
+            <div class="detail-grid">
+              <div class="detail-card">
+                <div class="detail-card-name">skills/ <span class="type-badge type-dir">dir</span></div>
+                <div class="detail-card-desc">Markdown/frontmatter 驱动的技能注入系统 (loadSkillsDir, bundled skills)</div>
+              </div>
+              <div class="detail-card">
+                <div class="detail-card-name">plugins/ <span class="type-badge type-dir">dir</span></div>
+                <div class="detail-card-desc">插件系统：marketplace, builtin plugins, schema 验证</div>
+              </div>
+              <div class="detail-card">
+                <div class="detail-card-name">services/mcp/ <span class="type-badge type-dir">dir</span></div>
+                <div class="detail-card-desc">MCP 客户端：Stdio / SSE / StreamableHTTP / WebSocket 传输，tool/resource/prompt 发现</div>
+              </div>
+              <div class="detail-card">
+                <div class="detail-card-name">services/lsp/ <span class="type-badge type-dir">dir</span></div>
+                <div class="detail-card-desc">LSP 管理器：全局单例，异步初始化，优雅降级</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Layer 8: Remote -->
+        <div class="layer layer--8" onclick="toggleLayer(this)">
+          <div class="layer-num">8</div>
+          <div class="layer-header">
+            <div>
+              <div class="layer-id">Remote Layer</div>
+              <div class="layer-title">远程层 <span class="zh">Remote Layer</span></div>
+              <div class="layer-desc">Bridge IDE 控制、Remote Session、Direct Connect、Upstream Proxy</div>
+            </div>
+            <div class="layer-expand">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+          </div>
+          <div class="layer-modules-preview">
+            <span class="module-tag"><span class="file-icon">DIR</span> bridge/</span>
+            <span class="module-tag"><span class="file-icon">DIR</span> remote/</span>
+            <span class="module-tag"><span class="file-icon">DIR</span> server/</span>
+            <span class="module-tag"><span class="file-icon">DIR</span> upstreamproxy/</span>
+          </div>
+          <div class="layer-details">
+            <div class="detail-grid">
+              <div class="detail-card">
+                <div class="detail-card-name">bridge/ <span class="type-badge type-dir">dir</span></div>
+                <div class="detail-card-desc">Bridge loop：IDE/远程控制，会话生命周期管理，退避策略，工作项</div>
+              </div>
+              <div class="detail-card">
+                <div class="detail-card-name">remote/ <span class="type-badge type-dir">dir</span></div>
+                <div class="detail-card-desc">RemoteSessionManager：WebSocket SDKMessage, 权限桥接, HTTP POST</div>
+              </div>
+              <div class="detail-card">
+                <div class="detail-card-name">server/ <span class="type-badge type-dir">dir</span></div>
+                <div class="detail-card-desc">Direct Connect 服务器</div>
+              </div>
+              <div class="detail-card">
+                <div class="detail-card-name">upstreamproxy/ <span class="type-badge type-dir">dir</span></div>
+                <div class="detail-card-desc">上游代理</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- RIGHT: Cross-cutting systems -->
+      <div class="crosscut-panel">
+
+        <!-- Permission System -->
+        <div class="crosscut-section">
+          <div class="crosscut-header" onclick="toggleCrosscut(this)">
+            <div class="crosscut-icon" style="background: rgba(255,107,107,0.12); color: var(--c-permission);">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </div>
+            <div class="crosscut-title">Permissions <span class="zh">权限系统</span></div>
+          </div>
+          <div class="crosscut-body">
+            <div class="crosscut-item">
+              <div class="crosscut-item-label">5 Permission Modes</div>
+              <div class="crosscut-chips">
+                <span class="cc-chip">acceptEdits</span>
+                <span class="cc-chip">bypassPermissions</span>
+                <span class="cc-chip">default</span>
+                <span class="cc-chip">dontAsk</span>
+                <span class="cc-chip">plan</span>
+              </div>
+            </div>
+            <div class="crosscut-item">
+              <div class="crosscut-item-label">7 Rule Sources</div>
+              <div class="crosscut-chips">
+                <span class="cc-chip">userSettings</span>
+                <span class="cc-chip">projectSettings</span>
+                <span class="cc-chip">localSettings</span>
+                <span class="cc-chip">flagSettings</span>
+                <span class="cc-chip">policySettings</span>
+                <span class="cc-chip">cliArg</span>
+                <span class="cc-chip">command</span>
+              </div>
+            </div>
+            <div class="crosscut-item">
+              <div class="crosscut-item-desc">Plan mode = permission mode (EnterPlanModeTool / ExitPlanModeTool). Leader permission bridge for teammate &rarr; leader approval chain.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Prompt System -->
+        <div class="crosscut-section">
+          <div class="crosscut-header" onclick="toggleCrosscut(this)">
+            <div class="crosscut-icon" style="background: rgba(255,167,38,0.12); color: var(--c-prompt);">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </div>
+            <div class="crosscut-title">Prompt <span class="zh">提示词系统</span></div>
+          </div>
+          <div class="crosscut-body">
+            <div class="crosscut-item">
+              <div class="crosscut-item-label">Priority Chain</div>
+              <div class="crosscut-item-desc">override &rarr; coordinator &rarr; agent &rarr; custom &rarr; default &rarr; append</div>
+            </div>
+            <div class="crosscut-item">
+              <div class="crosscut-item-label">Model Resolution</div>
+              <div class="crosscut-item-desc">session override &rarr; --model &rarr; ANTHROPIC_MODEL &rarr; settings &rarr; built-in</div>
+            </div>
+            <div class="crosscut-item">
+              <div class="crosscut-item-label">Providers & Aliases</div>
+              <div class="crosscut-chips">
+                <span class="cc-chip">firstParty</span>
+                <span class="cc-chip">bedrock</span>
+                <span class="cc-chip">vertex</span>
+                <span class="cc-chip">foundry</span>
+                <span class="cc-chip">sonnet</span>
+                <span class="cc-chip">opus</span>
+                <span class="cc-chip">haiku</span>
+                <span class="cc-chip">best</span>
+                <span class="cc-chip">opusplan</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Multi-Agent System -->
+        <div class="crosscut-section">
+          <div class="crosscut-header" onclick="toggleCrosscut(this)">
+            <div class="crosscut-icon" style="background: rgba(66,165,245,0.12); color: var(--c-agent);">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </div>
+            <div class="crosscut-title">Multi-Agent <span class="zh">多Agent系统</span></div>
+          </div>
+          <div class="crosscut-body">
+            <div class="crosscut-item">
+              <div class="crosscut-item-label">AgentTool</div>
+              <div class="crosscut-item-desc">子 Agent 生成：name, team_name, mode, isolation (worktree/remote)</div>
+            </div>
+            <div class="crosscut-item">
+              <div class="crosscut-item-label">Built-in Agents</div>
+              <div class="crosscut-chips">
+                <span class="cc-chip">general-purpose</span>
+                <span class="cc-chip">Explore</span>
+                <span class="cc-chip">Plan</span>
+                <span class="cc-chip">verification</span>
+                <span class="cc-chip">claudeCodeGuide</span>
+              </div>
+            </div>
+            <div class="crosscut-item">
+              <div class="crosscut-item-desc">InProcessTeammate: AsyncLocalStorage identity isolation. Coordinator: synthesis + delegation, not stronger single agent.</div>
+            </div>
+            <div class="crosscut-item">
+              <div class="crosscut-item-label">Team & Swarm</div>
+              <div class="crosscut-item-desc">Team file: leadAgentId, members, worktreePath, backendType, mode. Swarm: permission sync, leader approval, mailbox.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Feature Flag System -->
+        <div class="crosscut-section">
+          <div class="crosscut-header" onclick="toggleCrosscut(this)">
+            <div class="crosscut-icon" style="background: rgba(120,144,156,0.12); color: var(--c-feature);">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+            </div>
+            <div class="crosscut-title">Feature Flags <span class="zh">灰度系统</span></div>
+          </div>
+          <div class="crosscut-body">
+            <div class="crosscut-item">
+              <div class="crosscut-item-label">GrowthBook Analytics</div>
+              <div class="crosscut-item-desc">A/B testing &amp; feature rollout infrastructure</div>
+            </div>
+            <div class="crosscut-item">
+              <div class="crosscut-item-label">Key Flags</div>
+              <div class="crosscut-chips">
+                <span class="cc-chip">COORDINATOR_MODE</span>
+                <span class="cc-chip">KAIROS</span>
+                <span class="cc-chip">TRANSCRIPT_CLASSIFIER</span>
+                <span class="cc-chip">DIRECT_CONNECT</span>
+                <span class="cc-chip">SSH_REMOTE</span>
+                <span class="cc-chip">BRIDGE_MODE</span>
+                <span class="cc-chip">UDS_INBOX</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       CALL CHAIN VIEW
+       ============================================================ -->
+  <div class="callchain-view">
+    <div style="max-width: 900px; margin: 0 auto;">
+
+      <div class="chain-step chain-indent-1">
+        <div class="chain-step-label" style="color: var(--c-entry);">L1 / L2</div>
+        <div class="chain-step-content">
+          <div class="chain-step-name">User Input</div>
+          <div class="chain-step-desc">用户在 REPL.tsx 中输入文本或触发键盘事件</div>
+        </div>
+      </div>
+
+      <div class="chain-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg></div>
+
+      <div class="chain-step chain-indent-1">
+        <div class="chain-step-label" style="color: var(--c-entry);">L2</div>
+        <div class="chain-step-content">
+          <div class="chain-step-name">REPL.tsx -- Event Handling</div>
+          <div class="chain-step-desc">事件处理，消息队列管理，输入验证</div>
+        </div>
+      </div>
+
+      <div class="chain-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg></div>
+
+      <div class="chain-step chain-indent-2">
+        <div class="chain-step-label" style="color: var(--c-command);">L3</div>
+        <div class="chain-step-content">
+          <div class="chain-step-name">Command System OR QueryEngine.submitMessage()</div>
+          <div class="chain-step-desc">斜杠命令分流到 commands.ts，否则进入查询引擎</div>
+        </div>
+      </div>
+
+      <div class="chain-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg></div>
+
+      <div class="chain-step chain-indent-3">
+        <div class="chain-step-label" style="color: var(--c-execution);">L5</div>
+        <div class="chain-step-content">
+          <div class="chain-step-name">QueryEngine -- Context Assembly</div>
+          <div class="chain-step-desc">
+            <div>getSystemContext() + getUserContext()</div>
+            <div style="margin-top: 4px; color: var(--text-muted);">加载 CLAUDE.md 层级发现、Skills 注入、Plugin/MCP 扩展上下文</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="chain-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg></div>
+
+      <div class="chain-step chain-indent-3">
+        <div class="chain-step-label" style="color: var(--c-prompt);">Prompt</div>
+        <div class="chain-step-content">
+          <div class="chain-step-name">buildEffectiveSystemPrompt()</div>
+          <div class="chain-step-desc">提示词优先级链：override &rarr; coordinator &rarr; agent &rarr; custom &rarr; default &rarr; append</div>
+        </div>
+      </div>
+
+      <div class="chain-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg></div>
+
+      <div class="chain-step chain-indent-4">
+        <div class="chain-step-label" style="color: var(--c-execution);">L5</div>
+        <div class="chain-step-content">
+          <div class="chain-step-name">Query Pipeline &rarr; LLM API</div>
+          <div class="chain-step-desc">Token 预算分配，停止钩子注入，模型 API 调用 (firstParty / bedrock / vertex / foundry)</div>
+        </div>
+      </div>
+
+      <div class="chain-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg></div>
+
+      <div class="chain-step chain-indent-4">
+        <div class="chain-step-label" style="color: var(--c-tool);">L4</div>
+        <div class="chain-step-content">
+          <div class="chain-step-name">Model Output: text / tool_call</div>
+          <div class="chain-step-desc">模型返回文本或工具调用请求。如为文本 &rarr; 直接渲染到消息流</div>
+        </div>
+      </div>
+
+      <div class="chain-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg></div>
+
+      <div class="chain-step chain-indent-5">
+        <div class="chain-step-label" style="color: var(--c-permission);">Perm</div>
+        <div class="chain-step-content">
+          <div class="chain-step-name">Permission Check</div>
+          <div class="chain-step-desc">
+            PermissionMode + 7 rule sources 评估。危险规则检测。Plan mode 映射为权限模式。
+          </div>
+        </div>
+      </div>
+
+      <div class="chain-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg></div>
+
+      <div class="chain-step chain-indent-5">
+        <div class="chain-step-label" style="color: var(--c-tool);">L4</div>
+        <div class="chain-step-content">
+          <div class="chain-step-name">Tool Execution</div>
+          <div class="chain-step-desc">
+            执行对应工具 (Bash / FileRead / FileEdit / Grep / WebSearch / AgentTool / MCPTool / LSPTool / ...)
+            <div style="margin-top: 4px; color: var(--text-muted);">AgentTool 可递归生成子 Agent，形成嵌套执行</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="chain-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg></div>
+
+      <div class="chain-step chain-indent-6">
+        <div class="chain-step-label" style="color: var(--c-memory);">L6</div>
+        <div class="chain-step-content">
+          <div class="chain-step-name">Result &rarr; Message Stream &rarr; Compact</div>
+          <div class="chain-step-desc">
+            工具结果汇入消息流。触发 microcompact / autoCompact 压缩策略。会话记忆滚动更新。
+          </div>
+        </div>
+      </div>
+
+      <div class="chain-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg></div>
+
+      <div class="chain-step chain-indent-4">
+        <div class="chain-step-label" style="color: var(--c-execution);">L5</div>
+        <div class="chain-step-content">
+          <div class="chain-step-name">Loop Until Completion</div>
+          <div class="chain-step-desc">回到 Query Pipeline，携带工具结果继续对话循环，直到模型输出不再包含 tool_call</div>
+        </div>
+      </div>
+
+      <div class="chain-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg></div>
+
+      <div class="chain-step chain-indent-1">
+        <div class="chain-step-label" style="color: var(--c-interaction);">L2</div>
+        <div class="chain-step-content">
+          <div class="chain-step-name">Ink UI Render</div>
+          <div class="chain-step-desc">最终响应通过 Ink 渲染到终端 UI，更新消息列表和状态</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ============================================================
+       LEGEND
+       ============================================================ -->
+  <div class="legend">
+    <div class="legend-title">Legend / 图例</div>
+    <div class="legend-grid">
+      <div class="legend-item">
+        <div class="legend-dot" style="background: var(--c-entry);"></div>
+        <span>Layer 1 -- Entry (入口层)</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot" style="background: var(--c-interaction);"></div>
+        <span>Layer 2 -- Interaction (交互层)</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot" style="background: var(--c-command);"></div>
+        <span>Layer 3 -- Command (命令层)</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot" style="background: var(--c-tool);"></div>
+        <span>Layer 4 -- Tool (工具层)</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot" style="background: var(--c-execution);"></div>
+        <span>Layer 5 -- Execution (执行层)</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot" style="background: var(--c-memory);"></div>
+        <span>Layer 6 -- Context & Memory (上下文)</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot" style="background: var(--c-extension);"></div>
+        <span>Layer 7 -- Extension (扩展层)</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot" style="background: var(--c-remote);"></div>
+        <span>Layer 8 -- Remote (远程层)</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot" style="background: var(--c-permission);"></div>
+        <span>Permission System (权限系统)</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot" style="background: var(--c-prompt);"></div>
+        <span>Prompt System (提示词系统)</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot" style="background: var(--c-agent);"></div>
+        <span>Multi-Agent System (多Agent)</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot" style="background: var(--c-feature);"></div>
+        <span>Feature Flags (灰度系统)</span>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ============================================================
+     JAVASCRIPT
+     ============================================================ -->
+<script>
+  // View switching
+  function switchView(view) {
+    document.querySelectorAll('.view-toggle button').forEach(function(btn) {
+      btn.classList.toggle('active', btn.dataset.view === view);
+    });
+    document.querySelector('.arch-view').classList.toggle('active', view === 'arch');
+    document.querySelector('.callchain-view').classList.toggle('active', view === 'chain');
+  }
+
+  // Layer expand/collapse
+  function toggleLayer(el) {
+    el.classList.toggle('expanded');
+  }
+
+  // Expand all layers
+  function toggleAllLayers() {
+    document.querySelectorAll('.layer').forEach(function(l) { l.classList.add('expanded'); });
+  }
+
+  // Collapse all layers
+  function collapseAllLayers() {
+    document.querySelectorAll('.layer').forEach(function(l) { l.classList.remove('expanded'); });
+  }
+
+  // Cross-cutting toggle
+  function toggleCrosscut(headerEl) {
+    var section = headerEl.parentElement;
+    var body = section.querySelector('.crosscut-body');
+    if (body.style.display === 'none') {
+      body.style.display = '';
+    } else {
+      body.style.display = 'none';
+    }
+  }
+
+  // Keyboard shortcut: Escape to collapse all
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+      collapseAllLayers();
+    }
+  });
+</script>
+
+</body>
+</html>

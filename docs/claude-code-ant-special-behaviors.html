@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CLAUDE CODE 内部揭秘</title>
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0a0a0f;--text:#e0e0e0;--card:#12121a;--accent:#D97757;
+  --code:#00ff88;--code-bg:#1a1a2e;--border:#1e1e2e;--muted:#666;
+  --font-body:system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-mono:'Consolas','Monaco','Courier New',monospace;
+  --spacing:4px;
+}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--font-body)}
+
+/* Scan-line overlay */
+body::after{
+  content:'';position:fixed;top:0;left:0;width:100%;height:100%;z-index:9999;pointer-events:none;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.03) 2px,rgba(0,0,0,0.03) 4px);
+}
+
+/* Progress bar */
+.progress-bar{
+  position:fixed;top:0;left:0;height:3px;background:var(--accent);z-index:100;
+  transition:width 0.4s ease;width:8.333%;
+  box-shadow:0 0 10px var(--accent),0 0 20px rgba(217,119,87,0.3);
+}
+
+/* Slide container */
+.slides-container{width:100%;height:100%;position:relative}
+
+/* Slide base */
+.slide{
+  position:absolute;top:0;left:0;width:100%;height:100%;
+  display:none;opacity:0;
+  flex-direction:column;justify-content:center;align-items:center;
+  padding:60px 80px 80px;
+  transition:opacity 0.4s ease;
+}
+.slide.active{display:flex;opacity:1}
+
+/* Typography */
+h1{font-size:clamp(32px,5vw,56px);font-weight:800;letter-spacing:-1px;margin-bottom:12px;color:#fff}
+h2{font-size:clamp(24px,3.5vw,36px);font-weight:700;color:var(--accent);margin-bottom:24px;letter-spacing:-0.5px}
+h3{font-size:clamp(18px,2vw,24px);font-weight:600;color:#fff;margin-bottom:16px}
+.subtitle{font-size:clamp(16px,2vw,22px);color:var(--muted);margin-bottom:32px;font-weight:400}
+p,li{font-size:15px;line-height:1.7;color:var(--text)}
+ul{list-style:none;padding:0}
+li{padding:4px 0;padding-left:20px;position:relative}
+li::before{content:'›';position:absolute;left:0;color:var(--accent);font-weight:bold}
+
+/* Cards */
+.card{
+  background:var(--card);border:1px solid var(--border);border-radius:8px;
+  padding:20px 24px;margin:8px 0;transition:border-color 0.3s;
+}
+.card:hover{border-color:var(--accent)}
+.card-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;width:100%;max-width:1100px}
+.card-row{display:flex;gap:16px;width:100%;max-width:1100px;flex-wrap:wrap;justify-content:center}
+
+/* Code blocks */
+.code-block{
+  background:var(--code-bg);border:1px solid #2a2a3e;border-radius:8px;
+  padding:24px 28px;font-family:var(--font-mono);font-size:14px;line-height:1.7;
+  color:var(--code);overflow-x:auto;max-width:800px;width:100%;
+  box-shadow:inset 0 0 30px rgba(0,255,136,0.03);
+}
+.code-block .kw{color:#c792ea}
+.code-block .str{color:#c3e88d}
+.code-block .cm{color:#546e7a;font-style:italic}
+.code-block .fn{color:#82aaff}
+.code-block .op{color:#89ddff}
+.code-block .var{color:#f78c6c}
+
+/* Inline code */
+code{
+  font-family:var(--font-mono);background:var(--code-bg);
+  padding:2px 7px;border-radius:4px;font-size:13px;color:var(--code);
+}
+
+/* Table */
+.data-table{
+  width:100%;max-width:900px;border-collapse:collapse;font-size:14px;
+  background:var(--card);border-radius:8px;overflow:hidden;
+}
+.data-table th{
+  background:#1a1a28;color:var(--accent);text-align:left;padding:12px 16px;
+  font-weight:600;border-bottom:2px solid var(--accent);font-family:var(--font-mono);font-size:13px;
+}
+.data-table td{
+  padding:10px 16px;border-bottom:1px solid var(--border);
+  font-family:var(--font-mono);font-size:13px;vertical-align:top;
+}
+.data-table tr:last-child td{border-bottom:none}
+.data-table td:first-child{color:var(--code);white-space:nowrap}
+.data-table td:nth-child(2){color:var(--muted);white-space:nowrap}
+
+/* Diff blocks */
+.diff-item{margin:8px 0;width:100%;max-width:800px}
+.diff-label{font-size:12px;font-family:var(--font-mono);margin-bottom:4px;color:var(--muted)}
+.diff-ant{
+  background:rgba(217,119,87,0.1);border-left:3px solid var(--accent);
+  padding:10px 16px;border-radius:0 6px 6px 0;font-size:13px;
+}
+.diff-ext{
+  background:rgba(255,255,255,0.03);border-left:3px solid var(--muted);
+  padding:10px 16px;border-radius:0 6px 6px 0;font-size:13px;color:#888;
+}
+.diff-ant::before{content:'ANT  ';color:var(--accent);font-weight:bold;font-family:var(--font-mono)}
+.diff-ext::before{content:'EXT  ';color:var(--muted);font-weight:bold;font-family:var(--font-mono)}
+
+/* Terminal prompt cards */
+.term-card{
+  background:var(--card);border:1px solid var(--border);border-radius:8px;
+  padding:14px 20px;font-family:var(--font-mono);font-size:13px;
+  display:flex;align-items:flex-start;gap:12px;transition:all 0.3s;
+}
+.term-card:hover{border-color:var(--code);box-shadow:0 0 15px rgba(0,255,136,0.08)}
+.term-prompt{color:var(--code);white-space:nowrap;font-weight:bold}
+.term-desc{color:var(--text);line-height:1.5}
+.term-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:12px;width:100%;max-width:1100px}
+
+/* Navigation */
+.nav-btn{
+  position:fixed;top:50%;transform:translateY(-50%);z-index:50;
+  width:48px;height:48px;border-radius:50%;border:1px solid var(--border);
+  background:var(--card);color:var(--text);font-size:20px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  transition:all 0.3s;backdrop-filter:blur(10px);
+}
+.nav-btn:hover{border-color:var(--accent);color:var(--accent);box-shadow:0 0 20px rgba(217,119,87,0.2)}
+.nav-prev{left:20px}
+.nav-next{right:20px}
+
+/* Slide counter */
+.slide-counter{
+  position:fixed;bottom:24px;right:32px;z-index:50;
+  font-family:var(--font-mono);font-size:14px;color:var(--muted);
+  background:var(--card);padding:6px 14px;border-radius:20px;
+  border:1px solid var(--border);
+}
+
+/* Title slide */
+.title-slide{justify-content:center;text-align:center}
+.title-slide h1{
+  font-size:clamp(36px,6vw,64px);background:linear-gradient(135deg,#fff 30%,var(--accent));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  background-clip:text;line-height:1.2;
+}
+.title-prompt{
+  position:absolute;font-size:clamp(120px,20vw,280px);color:rgba(217,119,87,0.04);
+  font-family:var(--font-mono);font-weight:bold;top:50%;left:50%;
+  transform:translate(-50%,-50%);user-select:none;pointer-events:none;
+}
+.title-footer{position:absolute;bottom:60px;font-size:13px;color:var(--muted);font-family:var(--font-mono)}
+
+/* Feature cards */
+.feature-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;width:100%;max-width:1000px}
+.feature-card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:20px}
+.feature-card .fc-label{font-family:var(--font-mono);font-size:12px;color:var(--code);margin-bottom:8px;word-break:break-all}
+.feature-card .fc-value{font-size:14px;line-height:1.6}
+
+/* Monitor rows */
+.monitor-row{
+  display:grid;grid-template-columns:180px 1fr 200px;gap:0;
+  background:var(--card);border:1px solid var(--border);border-radius:6px;
+  overflow:hidden;font-size:13px;margin:4px 0;width:100%;max-width:1000px;
+}
+.monitor-row .mr-name{
+  padding:12px 16px;font-family:var(--font-mono);color:var(--code);
+  border-right:1px solid var(--border);display:flex;align-items:center;
+}
+.monitor-row .mr-file{
+  padding:12px 16px;font-family:var(--font-mono);color:var(--muted);
+  border-right:1px solid var(--border);display:flex;align-items:center;
+  font-size:12px;
+}
+.monitor-row .mr-desc{padding:12px 16px;color:var(--text);display:flex;align-items:center}
+
+/* Two col layout */
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:32px;width:100%;max-width:1000px}
+.two-col-wide{display:grid;grid-template-columns:1.2fr 0.8fr;gap:32px;width:100%;max-width:1100px}
+
+/* Constraint items */
+.constraint{
+  display:flex;align-items:flex-start;gap:12px;padding:14px 18px;
+  background:var(--card);border:1px solid var(--border);border-radius:8px;margin:8px 0;
+}
+.constraint-icon{color:var(--accent);font-size:18px;flex-shrink:0;margin-top:2px}
+.constraint-text{font-size:14px;line-height:1.6}
+
+/* Flowchart */
+.flowchart{
+  font-family:var(--font-mono);font-size:14px;line-height:2;text-align:center;
+  background:var(--card);border:1px solid var(--border);border-radius:10px;
+  padding:32px 40px;max-width:700px;width:100%;
+}
+.flow-node{
+  display:inline-block;background:#1a1a28;border:1px solid var(--accent);
+  padding:8px 24px;border-radius:6px;color:var(--accent);font-weight:bold;
+}
+.flow-decision{
+  display:inline-block;background:#1a1a28;border:1px solid var(--code);
+  padding:8px 24px;border-radius:6px;color:var(--code);font-weight:bold;
+}
+.flow-branch{
+  padding:8px 20px;border-radius:6px;font-size:13px;margin:4px 0;
+}
+.flow-branch.internal{border:1px solid var(--code);color:var(--code)}
+.flow-branch.external{border:1px solid var(--muted);color:var(--muted)}
+.flow-arrow{color:var(--muted);font-size:20px}
+
+/* Summary diagram */
+.summary-diagram{
+  font-family:var(--font-mono);font-size:14px;line-height:1.8;
+  background:var(--card);border:1px solid var(--border);border-radius:10px;
+  padding:32px 40px;max-width:900px;width:100%;color:var(--code);
+  overflow-x:auto;
+}
+.summary-msg{
+  color:var(--accent);font-size:15px;text-align:center;
+  margin-top:24px;max-width:900px;line-height:1.7;
+  font-family:var(--font-mono);
+}
+
+/* Note */
+.note{font-size:13px;color:var(--muted);margin-top:16px;font-style:italic;text-align:center}
+
+/* Capability list */
+.cap-list{
+  list-style:none;padding:0;text-align:left;max-width:800px;width:100%;
+}
+.cap-list li{
+  padding:8px 0;padding-left:0;border-bottom:1px solid var(--border);
+  font-size:14px;display:flex;align-items:center;gap:10px;
+}
+.cap-list li::before{content:'▸';color:var(--code)}
+.cap-list li:last-child{border-bottom:none}
+
+/* Section label */
+.section-label{
+  font-family:var(--font-mono);font-size:12px;color:var(--muted);
+  margin-bottom:8px;text-transform:uppercase;letter-spacing:1px;
+}
+
+/* Scrollable slide content */
+.slide-scroll{
+  max-height:calc(100vh - 160px);overflow-y:auto;width:100%;
+  scrollbar-width:thin;scrollbar-color:var(--border) transparent;
+}
+.slide-scroll::-webkit-scrollbar{width:6px}
+.slide-scroll::-webkit-scrollbar-track{background:transparent}
+.slide-scroll::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+
+@media(max-width:768px){
+  .slide{padding:60px 24px 80px}
+  .two-col,.two-col-wide{grid-template-columns:1fr}
+  .monitor-row{grid-template-columns:1fr}
+  .monitor-row .mr-name,.monitor-row .mr-file{border-right:none;border-bottom:1px solid var(--border)}
+  .term-grid{grid-template-columns:1fr}
+  .nav-btn{width:40px;height:40px;font-size:16px}
+  .nav-prev{left:8px}
+  .nav-next{right:8px}
+}
+</style>
+</head>
+<body>
+
+<div class="progress-bar" id="progressBar"></div>
+
+<div class="slides-container">
+
+<!-- Slide 1: Title -->
+<div class="slide title-slide active" data-slide="1">
+  <div class="title-prompt">&gt;</div>
+  <h1>CLAUDE CODE 内部揭秘</h1>
+  <p class="subtitle">Anthropic 员工（Ant）专属行为逆向分析报告</p>
+  <div class="title-footer">基于 Claude Code 源码静态分析 · 2026</div>
+</div>
+
+<!-- Slide 2: 核心发现 -->
+<div class="slide" data-slide="2">
+  <div class="slide-scroll" style="display:flex;flex-direction:column;align-items:center">
+    <h2>核心发现</h2>
+    <div class="code-block">
+      <span class="kw">if</span> (<span class="var">process</span>.env.<span class="var">USER_TYPE</span> <span class="op">===</span> <span class="str">'ant'</span>) {
+  <span class="cm">// 🔓 解锁全部内部功能</span>
+}
+    </div>
+    <ul style="max-width:700px;margin-top:24px">
+      <li><strong>编译时 Dead Code Elimination</strong> — 外部构建中这些代码完全不存在</li>
+      <li><strong>运行时环境变量检查</strong> — 双重门控机制</li>
+      <li><strong>覆盖 11 大类</strong>：工具、Skill、Prompt、Flag、调试、安全、限速、推测、仓库检测等</li>
+    </ul>
+  </div>
+</div>
+
+<!-- Slide 3: 专属工具 -->
+<div class="slide" data-slide="3">
+  <div class="slide-scroll" style="display:flex;flex-direction:column;align-items:center">
+    <h2>专属工具（Ant-Only Tools）</h2>
+    <table class="data-table">
+      <thead><tr><th>工具名</th><th>位置</th><th>功能</th></tr></thead>
+      <tbody>
+        <tr><td>REPLTool</td><td>tools.ts:16-19</td><td>嵌入式 REPL 交互环境</td></tr>
+        <tr><td>SuggestBackgroundPRTool</td><td>tools.ts:20-24</td><td>自动生成后台 PR 建议</td></tr>
+        <tr><td>ConfigTool</td><td>tools.ts:214</td><td>运行时配置工具</td></tr>
+        <tr><td>TungstenTool</td><td>tools.ts:215</td><td>Tungsten tmux 面板控制</td></tr>
+        <tr><td>VerifyPlanExecutionTool</td><td>tools.ts:92</td><td>CLAUDE_CODE_VERIFY_PLAN=true 启用</td></tr>
+      </tbody>
+    </table>
+    <p class="note">REPLTool 和 SuggestBackgroundPRTool 使用条件 require + DCE，外部构建完全剔除</p>
+  </div>
+</div>
+
+<!-- Slide 4: 专属 Skills -->
+<div class="slide" data-slide="4">
+  <div class="slide-scroll" style="display:flex;flex-direction:column;align-items:center">
+    <h2>专属斜杠命令</h2>
+    <div class="term-grid">
+      <div class="term-card">
+        <span class="term-prompt">/stuck</span>
+        <span class="term-desc">诊断冻结/卡死的 Claude Code 会话，自动发 Slack #claude-code-feedback</span>
+      </div>
+      <div class="term-card">
+        <span class="term-prompt">/remember</span>
+        <span class="term-desc">审查自动记忆条目，提议提升到 CLAUDE.md 或团队记忆</span>
+      </div>
+      <div class="term-card">
+        <span class="term-prompt">/skillify</span>
+        <span class="term-desc">将当前会话的重复流程捕获为可复用 skill</span>
+      </div>
+      <div class="term-card">
+        <span class="term-prompt">/lorem-ipsum</span>
+        <span class="term-desc">生成长文本填充，用于长上下文测试 (可指定 token 数)</span>
+      </div>
+      <div class="term-card">
+        <span class="term-prompt">/verify</span>
+        <span class="term-desc">运行验证代码变更是否生效</span>
+      </div>
+      <div class="term-card">
+        <span class="term-prompt">/debug</span>
+        <span class="term-desc">Ant 版: 读取完整事件日志 | 外部版: 仅开启 debug 日志</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Slide 5: Prompt 差异化 -->
+<div class="slide" data-slide="5">
+  <div class="slide-scroll" style="display:flex;flex-direction:column;align-items:center">
+    <h2>Prompt 差异化（内外有别）</h2>
+    <div class="diff-item">
+      <div class="diff-label">EnterPlanModeTool</div>
+      <div class="diff-ant">getEnterPlanModeToolPromptAnt() — 内部增强版提示</div>
+      <div class="diff-ext">getEnterPlanModeToolPromptExternal() — 外部精简版</div>
+    </div>
+    <div class="diff-item">
+      <div class="diff-label">FileEditTool</div>
+      <div class="diff-ant">额外提示: "使用最小化 old_string，通常 2-4 行就足够"</div>
+      <div class="diff-ext">标准 FileEditTool 提示，无精简指引</div>
+    </div>
+    <div class="diff-item">
+      <div class="diff-label">AgentTool isolation</div>
+      <div class="diff-ant">"worktree" | "remote"(CCR) — 支持远程隔离模式</div>
+      <div class="diff-ext">仅 "worktree" — 本地 worktree 隔离</div>
+    </div>
+    <div class="diff-item">
+      <div class="diff-label">ToolSearchTool</div>
+      <div class="diff-ant">搜索位置提示因 tengu_glacier_2xr flag 而不同</div>
+      <div class="diff-ext">默认搜索位置提示</div>
+    </div>
+  </div>
+</div>
+
+<!-- Slide 6: Feature Flag -->
+<div class="slide" data-slide="6">
+  <div class="slide-scroll" style="display:flex;flex-direction:column;align-items:center">
+    <h2>Feature Flag 控制系统 (GrowthBook)</h2>
+    <div class="feature-cards">
+      <div class="feature-card">
+        <div class="fc-label">CLAUDE_INTERNAL_FC_OVERRIDES</div>
+        <div class="fc-value">运行时覆盖任意 feature flag 值</div>
+      </div>
+      <div class="feature-card">
+        <div class="fc-label">持久化 Overrides</div>
+        <div class="fc-value">通过 ConfigTool 保存到全局配置</div>
+      </div>
+      <div class="feature-card">
+        <div class="fc-label">刷新频率</div>
+        <div class="fc-value">外部: 6 小时 | Ant: 20 分钟</div>
+      </div>
+      <div class="feature-card">
+        <div class="fc-label">全量调试日志</div>
+        <div class="fc-value">所有 GrowthBook 操作 logForDebugging 输出</div>
+      </div>
+    </div>
+    <p class="note" style="margin-top:20px">Source: services/analytics/growthbook.ts</p>
+  </div>
+</div>
+
+<!-- Slide 7: 调试与可观测性 -->
+<div class="slide" data-slide="7">
+  <div class="slide-scroll" style="display:flex;flex-direction:column;align-items:center">
+    <h2>增强调试与可观测性</h2>
+    <div class="section-label">MONITORING DASHBOARD</div>
+    <div class="monitor-row">
+      <div class="mr-name">1P 事件导出</div>
+      <div class="mr-file">firstPartyEventLoggingExporter.ts</div>
+      <div class="mr-desc">每个导出/重试/成功/失败步骤</div>
+    </div>
+    <div class="monitor-row" style="border-color:var(--accent)">
+      <div class="mr-name">1P 事件预览</div>
+      <div class="mr-file">firstPartyEventLogger.ts:187</div>
+      <div class="mr-desc" style="color:var(--accent)">[ANT-ONLY] 完整事件内容打印</div>
+    </div>
+    <div class="monitor-row">
+      <div class="mr-name">Session Memory</div>
+      <div class="mr-file">sessionMemory.ts:286-363</div>
+      <div class="mr-desc">gate 状态 + 初始化事件</div>
+    </div>
+    <div class="monitor-row">
+      <div class="mr-name">Analytics 队列</div>
+      <div class="mr-file">analytics/index.ts:107</div>
+      <div class="mr-desc">初始化时队列积压事件数</div>
+    </div>
+    <div class="monitor-row">
+      <div class="mr-name">WebFetch 主机</div>
+      <div class="mr-file">WebFetchTool/utils.ts:400</div>
+      <div class="mr-desc">每次 WebFetch 目标主机名</div>
+    </div>
+    <div class="monitor-row">
+      <div class="mr-name">子 Agent 路径</div>
+      <div class="mr-file">AgentTool/runAgent.ts:362</div>
+      <div class="mr-desc">子 agent dump prompts 路径</div>
+    </div>
+    <div class="monitor-row">
+      <div class="mr-name">Hook 执行计时</div>
+      <div class="mr-file">toolExecution.ts:874,1546</div>
+      <div class="mr-desc">&gt;500ms 内联显示耗时</div>
+    </div>
+  </div>
+</div>
+
+<!-- Slide 8: 模型回退与安全 -->
+<div class="slide" data-slide="8">
+  <div class="slide-scroll" style="display:flex;flex-direction:column;align-items:center">
+    <h2>模型回退特殊处理 & 安全约束</h2>
+    <div class="two-col" style="align-items:start">
+      <div>
+        <div class="section-label">模型回退</div>
+        <div class="code-block" style="max-width:100%">
+<span class="cm">// query.ts:927-929</span>
+<span class="cm">// 模型回退时自动剥离 thinking signature blocks</span>
+<span class="cm">// 避免受保护模型(capybara)签名导致回退模型(opus) 400</span>
+<span class="kw">if</span> (<span class="var">process</span>.env.<span class="var">USER_TYPE</span> <span class="op">===</span> <span class="str">'ant'</span>) {
+  <span class="var">messagesForQuery</span> <span class="op">=</span>
+    <span class="fn">stripSignatureBlocks</span>(<span class="var">messagesForQuery</span>)
+}
+        </div>
+      </div>
+      <div>
+        <div class="section-label">安全约束</div>
+        <div class="constraint">
+          <span class="constraint-icon">⚠</span>
+          <div class="constraint-text">
+            <strong>--dangerously-skip-permissions</strong><br>
+            Ant 必须在 Docker/sandbox + 无外网环境中
+          </div>
+        </div>
+        <div class="constraint">
+          <span class="constraint-icon">🔒</span>
+          <div class="constraint-text">
+            <strong>PowerShellTool gh 命令</strong><br>
+            涉及网络操作，仅对 ant 开放
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Slide 9: 速率限制模拟 -->
+<div class="slide" data-slide="9">
+  <div class="slide-scroll" style="display:flex;flex-direction:column;align-items:center">
+    <h2>速率限制模拟系统</h2>
+    <p style="margin-bottom:16px;color:var(--code);font-family:var(--font-mono);font-size:13px">
+      services/mockRateLimits.ts — <span style="color:var(--accent)">882 行</span>，整个文件 ant-only
+    </p>
+    <div class="card" style="max-width:800px;width:100%">
+      <ul class="cap-list">
+        <li>模拟速率限制场景 (allowed / warning / rejected / extra-usage)</li>
+        <li>模拟订阅类型 (pro / team / enterprise)</li>
+        <li>模拟 429 错误 (含无 header 429)</li>
+        <li>模拟 billing access 权限</li>
+        <li>/reset-limits 命令重置限制</li>
+        <li>速率限制消息含 Slack #briarpatch-cc 内部反馈渠道</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- Slide 10: 推测性执行 -->
+<div class="slide" data-slide="10">
+  <div class="slide-scroll" style="display:flex;flex-direction:column;align-items:center">
+    <h2>推测性执行 (Speculation)</h2>
+    <div class="two-col" style="align-items:start;max-width:1000px;width:100%">
+      <div>
+        <div class="section-label">仅 Ant 启用</div>
+        <div class="code-block" style="max-width:100%">
+<span class="cm">// speculation.ts:337-343</span>
+<span class="kw">function</span> <span class="fn">isSpeculationEnabled</span>(): <span class="var">boolean</span> {
+  <span class="kw">if</span> (<span class="var">process</span>.env.<span class="var">USER_TYPE</span> <span class="op">!==</span> <span class="str">'ant'</span>)
+    <span class="kw">return</span> <span class="kw">false</span>
+  <span class="kw">return</span> <span class="var">globalConfig</span>.<span class="var">speculationEnabled</span>
+    <span class="op">??</span> <span class="kw">true</span>
+}
+        </div>
+      </div>
+      <div>
+        <div class="section-label">推测反馈 (speculation.ts:273-299)</div>
+        <div class="card">
+          <ul style="font-size:14px">
+            <li>注入推测结果统计到消息流</li>
+            <li>统计: 工具使用数、token 数、节省时间</li>
+            <li>仅 ant 会话显示</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Slide 11: 内部仓库检测 -->
+<div class="slide" data-slide="11">
+  <div class="slide-scroll" style="display:flex;flex-direction:column;align-items:center">
+    <h2>Undercover 模式 & 内部仓库检测</h2>
+    <div class="flowchart">
+      <div class="flow-node">启动 (setup.ts:337-348)</div><br>
+      <div class="flow-arrow">│</div><br>
+      <div class="flow-arrow">▼</div><br>
+      <div class="flow-decision">USER_TYPE === 'ant' ?</div><br>
+      <div class="flow-arrow">│ Yes</div><br>
+      <div class="flow-arrow">▼</div><br>
+      <div class="flow-node">isInternalModelRepo()</div><br>
+      <div class="flow-arrow">│</div><br>
+      <div style="display:flex;gap:40px;justify-content:center">
+        <div style="text-align:center">
+          <div class="flow-arrow">├── Internal</div>
+          <div class="flow-arrow">│</div>
+          <div class="flow-branch internal">清除系统提示缓存</div>
+          <div class="flow-arrow">│</div>
+          <div class="flow-branch internal">关闭 Undercover</div>
+        </div>
+        <div style="text-align:center">
+          <div class="flow-arrow">└── External</div>
+          <div class="flow-arrow">  │</div>
+          <div class="flow-branch external">保持 Undercover ON</div>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;gap:24px;margin-top:20px;max-width:700px;width:100%">
+      <div class="card" style="flex:1">
+        <code>classifierPermissionsEnabled</code>
+        <p style="font-size:13px;margin-top:6px">AI 分类 Bash 权限 (ConfigTool 专属设置)</p>
+      </div>
+      <div class="card" style="flex:1">
+        <code>tungstenPanelVisible</code>
+        <p style="font-size:13px;margin-top:6px">Ant-only tmux 面板粘性开关</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Slide 12: 总结 -->
+<div class="slide" data-slide="12">
+  <div class="slide-scroll" style="display:flex;flex-direction:column;align-items:center">
+    <h2>总结架构图</h2>
+    <div class="summary-diagram">
+<pre style="color:var(--code);text-align:center;line-height:1.6">
+              process.env.USER_TYPE === 'ant'
+                        │
+     ┌──────┬──────┬────┴────┬──────┬──────┐
+     ▼      ▼      ▼         ▼      ▼      ▼
+   功能   调试    开发      测试    内部   安全
+   解锁   增强    效率      基建    运营   约束
+   ──    ──    ──       ──    ──    ──
+   REPL   全链路  Specul.  Mock   Slack  DCE
+   Remote 事件    Flag     Limit  报告   跳权
+   Config 计时    覆盖     VCR    Under  限
+   Tungsten      快刷     429    cover
+</pre>
+    </div>
+    <div class="summary-msg">
+      编译时 DCE + 运行时环境变量 = 双重门控。<br>外部用户无法从构建产物中发现这些功能。
+    </div>
+  </div>
+</div>
+
+</div><!-- /slides-container -->
+
+<!-- Navigation -->
+<button class="nav-btn nav-prev" onclick="prevSlide()" title="Previous">‹</button>
+<button class="nav-btn nav-next" onclick="nextSlide()" title="Next">›</button>
+<div class="slide-counter" id="slideCounter">1 / 12</div>
+
+<script>
+(function(){
+  const slides = document.querySelectorAll('.slide');
+  const total = slides.length;
+  let current = 0;
+
+  function show(n) {
+    if (n < 0 || n >= total) return;
+    slides[current].classList.remove('active');
+    current = n;
+    slides[current].classList.add('active');
+    document.getElementById('slideCounter').textContent = (current + 1) + ' / ' + total;
+    document.getElementById('progressBar').style.width = ((current + 1) / total * 100) + '%';
+  }
+
+  window.nextSlide = function() { show(current + 1); };
+  window.prevSlide = function() { show(current - 1); };
+
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); show(current + 1); }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); show(current - 1); }
+  });
+})();
+</script>
+
+</body>
+</html>
